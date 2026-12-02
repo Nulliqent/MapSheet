@@ -50,10 +50,15 @@ export function TargetSchemaStep({
   onSelectSchema,
   onSchemasChanged,
 }: TargetSchemaStepProps) {
-  const [editingId, setEditingId] = useState<string | null>(selectedSchemaId);
+  const initialSchema = schemas.find((s) => s.id === selectedSchemaId) ?? null;
+  const [editingId, setEditingId] = useState<string | null>(initialSchema?.id ?? null);
   const [isDraftNew, setIsDraftNew] = useState(false);
-  const [name, setName] = useState('');
-  const [fields, setFields] = useState<TargetField[]>([EMPTY_FIELD()]);
+  const [name, setName] = useState(initialSchema?.name ?? '');
+  const [fields, setFields] = useState<TargetField[]>(
+    initialSchema && initialSchema.fields.length > 0
+      ? initialSchema.fields.map((f) => ({ ...f }))
+      : [EMPTY_FIELD()],
+  );
   const [showInferPanel, setShowInferPanel] = useState(false);
   const [sampleJson, setSampleJson] = useState('');
   const [saving, setSaving] = useState(false);
@@ -62,38 +67,53 @@ export function TargetSchemaStep({
   const [notice, setNotice] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
-  useEffect(() => {
-    if (isDraftNew || !selectedSchemaId || editingId === selectedSchemaId) return;
-    const match = schemas.find((s) => s.id === selectedSchemaId);
-    if (match) {
-      setEditingId(match.id);
-      setName(match.name);
-      setFields(match.fields.length > 0 ? match.fields.map((f) => ({ ...f })) : [EMPTY_FIELD()]);
-    }
-  }, [selectedSchemaId, schemas, editingId, isDraftNew]);
-
-  const loadSchemaIntoEditor = (schema: TargetSchema) => {
+  const hydrateFromSchema = (schema: TargetSchema) => {
     setEditingId(schema.id);
     setIsDraftNew(false);
     setName(schema.name);
     setFields(schema.fields.length > 0 ? schema.fields.map((f) => ({ ...f })) : [EMPTY_FIELD()]);
+  };
+
+  const resetEditor = (draftNew: boolean, openInfer = false) => {
+    setEditingId(null);
+    setIsDraftNew(draftNew);
+    setName('');
+    setFields([EMPTY_FIELD()]);
+    setShowInferPanel(openInfer);
+  };
+
+  useEffect(() => {
+    if (isDraftNew || !selectedSchemaId || editingId === selectedSchemaId) return;
+    const match = schemas.find((s) => s.id === selectedSchemaId);
+    if (match) {
+      hydrateFromSchema(match);
+    }
+  }, [selectedSchemaId, schemas, editingId, isDraftNew]);
+
+  const loadSchemaIntoEditor = (schema: TargetSchema) => {
+    hydrateFromSchema(schema);
     setError(null);
     setNotice(null);
     onSelectSchema(schema.id);
   };
 
   const startNewSchema = (openInfer = false) => {
-    setEditingId(null);
-    setIsDraftNew(true);
-    setName('');
-    setFields([EMPTY_FIELD()]);
-    setShowInferPanel(openInfer);
+    resetEditor(true, openInfer);
     setError(null);
     setNotice(null);
   };
 
   const handleFieldChange = (index: number, patch: Partial<TargetField>) => {
-    setFields((prev) => prev.map((item, i) => (i === index ? { ...item, ...patch } : item)));
+    setFields((prev) =>
+      prev.map((item, i) => {
+        if (i !== index) return item;
+        const next = { ...item, ...patch };
+        if (patch.type && patch.type !== item.type && item.default !== null) {
+          next.default = parseDefaultValue(String(item.default), patch.type);
+        }
+        return next;
+      }),
+    );
   };
 
   const handleAddField = () => {
@@ -159,10 +179,7 @@ export function TargetSchemaStep({
       if (nextSelected) {
         loadSchemaIntoEditor(nextSelected);
       } else {
-        setEditingId(null);
-        setIsDraftNew(false);
-        setName('');
-        setFields([EMPTY_FIELD()]);
+        resetEditor(false);
       }
       setNotice('Target Schema deleted.');
     } catch (err) {
@@ -214,7 +231,12 @@ export function TargetSchemaStep({
     if (!file) return;
     setError(null);
     try {
-      const text = await file.text();
+      const text = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result ?? ''));
+        reader.onerror = () => reject(reader.error ?? new Error('Read failed'));
+        reader.readAsText(file);
+      });
       const parsed = JSON.parse(text) as { name?: string; fields?: TargetField[] };
       if (!Array.isArray(parsed.fields) || parsed.fields.length === 0) {
         setError('Imported JSON must contain a non-empty "fields" array.');

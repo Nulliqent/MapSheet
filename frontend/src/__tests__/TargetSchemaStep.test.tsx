@@ -110,4 +110,49 @@ describe('MapSheet 4-Step Shell & Target Schema Builder', () => {
     expect(await screen.findByDisplayValue('product.sku')).toBeInTheDocument();
     expect(screen.getByDisplayValue('product.price')).toBeInTheDocument();
   });
+
+  it('imports and exports Target Schema JSON and preserves editor state across step navigation', async () => {
+    const existing: TargetSchema = {
+      id: 'schema-existing',
+      name: 'Vendor Feed',
+      fields: [{ path: 'item.code', type: 'string', required: true, default: null }],
+      created_at: '2026-12-02T00:00:00Z',
+      updated_at: '2026-12-02T00:00:00Z',
+    };
+    mockedApi.listSchemas.mockResolvedValueOnce([existing]);
+
+    const createObjectURL = vi.fn(() => 'blob:mock-url');
+    const revokeObjectURL = vi.fn();
+    URL.createObjectURL = createObjectURL;
+    URL.revokeObjectURL = revokeObjectURL;
+
+    const user = userEvent.setup();
+    render(<App />);
+
+    expect(await screen.findByDisplayValue('Vendor Feed')).toBeInTheDocument();
+    expect(screen.getByDisplayValue('item.code')).toBeInTheDocument();
+
+    // Navigate to Step 2 and back to Step 1: editor must remain populated
+    await user.click(screen.getByRole('button', { name: /2\. upload & tables/i }));
+    await user.click(screen.getByRole('button', { name: /1\. target schema/i }));
+    expect(screen.getByDisplayValue('Vendor Feed')).toBeInTheDocument();
+    expect(screen.getByDisplayValue('item.code')).toBeInTheDocument();
+
+    // Export JSON triggers blob creation
+    await user.click(screen.getByRole('button', { name: /export json/i }));
+    expect(createObjectURL).toHaveBeenCalledTimes(1);
+    expect(revokeObjectURL).toHaveBeenCalledWith('blob:mock-url');
+
+    // Import JSON populates editor fields
+    const importPayload = JSON.stringify({
+      name: 'Imported Orders',
+      fields: [{ path: 'order.total', type: 'number', required: true, default: 0 }],
+    });
+    const file = new File([importPayload], 'orders.schema.json', { type: 'application/json' });
+    const fileInput = screen.getByLabelText(/import target schema json/i);
+    await user.upload(fileInput, file);
+
+    expect(await screen.findByDisplayValue('Imported Orders')).toBeInTheDocument();
+    expect(screen.getByDisplayValue('order.total')).toBeInTheDocument();
+  });
 });

@@ -59,13 +59,14 @@ flowchart TD
 | Layer | Responsibility | Owns | Does Not Own |
 | :--- | :--- | :--- | :--- |
 | **Frontend** (`frontend/`) | 4-step guided UI: Target Schema → Upload & Tables → Map Fields → Preview & Export | UI state, schema/mapping editors, JSON preview, download/copy | `.xlsx` parsing, transform execution, persistence |
-| **API** (`backend/api/`) | HTTP endpoints, request/response schemas, static asset serving | Routing, input validation, error formatting | Excel parsing logic, SQL queries |
-| **Excel Engine** (`backend/excel/`) | Read `.xlsx` workbooks, list sheets, extract raw rows & header-aligned tables | `openpyxl`/`pandas` integration, blank-row filtering | Target schema validation, storage |
-| **Mapping Engine** (`backend/mapping/`) | Execute **Field Mappings**, run transforms, validate rows, score **Mapping Profiles** | Concat, trim, upper/lowercase, type/date coercion, defaults, overlap scoring | HTTP transport, file I/O |
-| **Storage** (`backend/storage/`) | Persist **Target Schemas** & **Mapping Profiles**; manage ephemeral **Source Files** | SQLite schema/auto-init, JSON import/export serialization, 24h TTL cleanup | Business transforms |
+| **API** (`backend/app/api/`) | HTTP endpoints, request/response schemas, static asset serving (`backend/app/main.py`) | Routing, input validation, error formatting | Excel parsing logic, SQL queries |
+| **Excel Engine** (`backend/app/excel/`) | Read `.xlsx` workbooks, list sheets, extract raw rows & header-aligned tables | `openpyxl`/`pandas` integration, blank-row filtering | Target schema validation, storage |
+| **Mapping Engine** (`backend/app/mapping/`) | Execute **Field Mappings**, run transforms, validate rows, score **Mapping Profiles** | Concat, trim, upper/lowercase, type/date coercion, defaults, overlap scoring | HTTP transport, file I/O |
+| **Storage** (`backend/app/storage/`) | Persist **Target Schemas** & **Mapping Profiles**; manage ephemeral **Source Files** | SQLite schema/auto-init, JSON import/export serialization, 24h TTL cleanup | Business transforms |
 
 ## Core API Contracts
 
+- `GET /api/health` — Liveness probe returning `{"status": "ok"}`.
 - `POST /api/uploads` — Upload `.xlsx` **Source File**; returns `upload_id` and sheet list.
 - `DELETE /api/uploads/{upload_id}` — Remove uploaded file from ephemeral storage.
 - `GET /api/uploads/{upload_id}/sheets/{sheet}/preview?header_row=N` — Return raw rows and extracted headers for header-row selection.

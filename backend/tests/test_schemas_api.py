@@ -127,3 +127,6 @@ def test_spa_static_serving_and_api_coexistence(tmp_path: Path) -> None:
     health_res = client.get("/api/health")
     assert health_res.status_code == 200
     assert health_res.json() == {"status": "ok"}
+
+    missing_api_res = client.get("/api/does-not-exist")
+    assert missing_api_res.status_code == 404

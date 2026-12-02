@@ -3,7 +3,7 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
@@ -38,6 +38,8 @@ def create_app(
 
             @application.get("/{full_path:path}")
             def serve_spa(full_path: str) -> FileResponse:
+                if full_path == "api" or full_path.startswith("api/"):
+                    raise HTTPException(status_code=404, detail="API route not found.")
                 candidate = (static_path / full_path).resolve()
                 if full_path and candidate.is_file() and str(candidate).startswith(str(static_path.resolve())):
                     return FileResponse(str(candidate))

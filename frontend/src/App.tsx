@@ -86,10 +86,10 @@ export default function App() {
             }}
           >
             <h2 className="text-base font-semibold" style={{ color: 'var(--ms-fg)' }}>
-              Step {activeStep} — Coming in Next Ticket
+              Step {activeStep} — Not Available Yet
             </h2>
             <p className="mt-2 text-xs leading-relaxed" style={{ color: 'var(--ms-fg-muted)' }}>
-              Target Schema builder is ready. Multi-file `.xlsx` upload (#3), Field Mapping (#4), and JSON Export (#7) unlock next.
+              Your Target Schema is ready. Upload &amp; Tables, Field Mapping, and Preview &amp; Export will be enabled in upcoming releases.
             </p>
             <button
               type="button"
