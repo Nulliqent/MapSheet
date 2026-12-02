@@ -1,0 +1,92 @@
+# MapSheet Architecture
+
+Living architecture reference for **MapSheet**. Uses canonical terms from [GLOSSARY.md](../GLOSSARY.md) and reflects decisions in [docs/adr/](./adr/).
+
+## System Topology
+
+Single Docker container in production: FastAPI serves both `/api/*` and the built Vite static bundle on one port. In local dev, Vite proxies `/api/*` to FastAPI.
+
+```mermaid
+flowchart LR
+    Browser["Browser (React + Vite + Tailwind)"]
+
+    subgraph Container["Docker Container (FastAPI :8000)"]
+        Static["Static Frontend Bundle"]
+        API["FastAPI Router (/api/*)"]
+        Excel["Excel Engine (openpyxl + pandas)"]
+        Mapper["Mapping & Validation Engine"]
+        Matcher["Profile Auto-Matcher"]
+        Repo["SQLite Repository"]
+        TempStore["Ephemeral Upload Store (24h TTL)"]
+    end
+
+    Volume[("Named Docker Volume (/data/mapsheet.db)")]
+    TmpDir[("Container Temp Dir (/tmp/mapsheet)")]
+
+    Browser -- "GET /" --> Static
+    Browser -- "REST JSON / multipart" --> API
+    API --> Excel
+    API --> Mapper
+    API --> Matcher
+    API --> Repo
+    API --> TempStore
+    Excel --> TempStore
+    Mapper --> Excel
+    Matcher --> Repo
+    Repo --> Volume
+    TempStore --> TmpDir
+```
+
+## Mapping & Export Pipeline
+
+Both multi-sheet workbooks and multi-file uploads normalize into a list of **Source Tables** before mapping, so every downstream stage operates on the same abstraction.
+
+```mermaid
+flowchart TD
+    Upload["Upload 1..N .xlsx Source Files"] --> Store["Save to Ephemeral Temp Store (upload_id)"]
+    Store --> Inspect["Inspect Sheets & Raw Rows (choose header row)"]
+    Inspect --> Tables["Selected Source Tables (headers + rows)"]
+    Tables --> Match["Auto-Match Saved Mapping Profiles (>= 60% header overlap)"]
+    Match --> Map["Apply Field Mappings per Source Table"]
+    Map --> Transform["Transforms: concat, trim, case, date format, type cast, defaults"]
+    Transform --> Validate["Validate Against Target Schema (skip blank rows, flag errors)"]
+    Validate --> Union["Combine Output Records Across All Source Tables"]
+    Union --> Export["Preview & Export JSON Array (skip invalid or null fallback)"]
+```
+
+## Module Boundaries
+
+| Layer | Responsibility | Owns | Does Not Own |
+| :--- | :--- | :--- | :--- |
+| **Frontend** (`frontend/`) | 4-step guided UI: Target Schema → Upload & Tables → Map Fields → Preview & Export | UI state, schema/mapping editors, JSON preview, download/copy | `.xlsx` parsing, transform execution, persistence |
+| **API** (`backend/api/`) | HTTP endpoints, request/response schemas, static asset serving | Routing, input validation, error formatting | Excel parsing logic, SQL queries |
+| **Excel Engine** (`backend/excel/`) | Read `.xlsx` workbooks, list sheets, extract raw rows & header-aligned tables | `openpyxl`/`pandas` integration, blank-row filtering | Target schema validation, storage |
+| **Mapping Engine** (`backend/mapping/`) | Execute **Field Mappings**, run transforms, validate rows, score **Mapping Profiles** | Concat, trim, upper/lowercase, type/date coercion, defaults, overlap scoring | HTTP transport, file I/O |
+| **Storage** (`backend/storage/`) | Persist **Target Schemas** & **Mapping Profiles**; manage ephemeral **Source Files** | SQLite schema/auto-init, JSON import/export serialization, 24h TTL cleanup | Business transforms |
+
+## Core API Contracts
+
+- `POST /api/uploads` — Upload `.xlsx` **Source File**; returns `upload_id` and sheet list.
+- `DELETE /api/uploads/{upload_id}` — Remove uploaded file from ephemeral storage.
+- `GET /api/uploads/{upload_id}/sheets/{sheet}/preview?header_row=N` — Return raw rows and extracted headers for header-row selection.
+- `GET/POST/PUT/DELETE /api/schemas` — CRUD for **Target Schemas** (plus `POST /api/schemas/infer` from sample JSON).
+- `GET/POST/PUT/DELETE /api/profiles` — CRUD for **Mapping Profiles** (plus `POST /api/profiles/match` by source headers).
+- `POST /api/transform/preview` — Run mapping + validation across selected **Source Tables**; return paginated **Output Records** and row/field error summary.
+- `POST /api/transform/export` — Return full combined JSON array (`skip_invalid` vs. `fallback` mode, pretty vs. minified).
+
+## Architectural Invariants
+
+1. **`.xlsx` only**: Input ingestion accepts `.xlsx` workbooks only; output is always a single JSON array of **Output Records**.
+2. **Unified Source Table abstraction**: Multi-sheet and multi-file inputs both flatten into independent **Source Tables** that map and union into one output array (no cross-sheet joins).
+3. **Ephemeral uploads**: Uploaded `.xlsx` files live in temp storage with 24h TTL cleanup and explicit delete-on-remove; they are never stored in SQLite or Git.
+4. **Git-clean persistence**: SQLite lives in a named Docker volume (`/data/mapsheet.db`), auto-initialized on startup; `*.db` is excluded from Git.
+5. **No auth, single container**: Production runs as one container on one port with no login or external database service.
+
+## Maintaining This Document
+
+Update this file in the same change whenever you:
+- Add, remove, or split a top-level module in `frontend/` or `backend/`
+- Add, rename, or remove an API endpoint or change the mapping pipeline stages
+- Change storage, file lifecycle, or Docker container topology
+
+Skip updates for internal refactors, UI styling tweaks, or adding new unit tests that leave boundaries unchanged. When reversing an architectural decision, supersede its ADR in [docs/adr/](./adr/) as well.
