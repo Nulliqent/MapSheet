@@ -226,7 +226,7 @@ export function ProfileMatchBar({
                 className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-semibold"
                 style={{
                   backgroundColor: 'var(--ms-success)',
-                  color: '#ffffff',
+                  color: 'var(--ms-on-status)',
                 }}
               >
                 <CheckCircle2 className="h-2.5 w-2.5" aria-hidden="true" />
@@ -297,7 +297,7 @@ export function ProfileMatchBar({
               className="h-7 rounded px-2.5 text-xs font-semibold transition-colors duration-150 cursor-pointer"
               style={{
                 backgroundColor: 'var(--ms-success)',
-                color: '#ffffff',
+                color: 'var(--ms-on-status)',
               }}
             >
               Apply

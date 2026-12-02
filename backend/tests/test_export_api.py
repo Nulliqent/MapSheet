@@ -173,6 +173,11 @@ def test_multi_sheet_and_multi_file_union_skips_blank_rows_and_reports_row_meta(
     assert body1["row_meta"][2]["row_number"] == 3
     assert body1["row_meta"][2]["is_valid"] is True
 
+    # Page 1 errors are scoped to page 1 rows, while field_error_summary remains global
+    assert len(body1["errors"]) == 1
+    assert body1["errors"][0]["target_path"] == "order.amount"
+    assert set(body1["field_error_summary"].keys()) == {"order.amount", "order.id"}
+
     # Preview with only_errors=True returns only the 2 invalid rows with aligned row_meta
     res_err = client.post(
         "/api/transform/preview",
@@ -349,3 +354,55 @@ def test_export_uses_field_default_on_fallback_and_handles_missing_upload(tmp_pa
         },
     )
     assert res_404.status_code == 404
+
+
+def test_coercion_error_coerces_string_fallback_default_to_target_type(tmp_path: Path) -> None:
+    client = make_client(tmp_path)
+
+    upload_id = upload_xlsx(
+        client,
+        "string_fallback.xlsx",
+        {
+            "Data": [
+                ["Name", "Score", "BadFallback"],
+                ["Alice", "not-a-number", "also-bad"],
+            ]
+        },
+    )
+
+    res = client.post(
+        "/api/transform/export",
+        json={
+            "fields": [
+                {"path": "name", "type": "string", "required": True, "default": None},
+                {"path": "score", "type": "number", "required": True, "default": None},
+                {"path": "bad_fallback", "type": "number", "required": False, "default": None},
+            ],
+            "tables": [
+                {
+                    "upload_id": upload_id,
+                    "sheet": "Data",
+                    "header_row": 1,
+                    "mappings": [
+                        {"target_path": "name", "source_columns": ["Name"]},
+                        {
+                            "target_path": "score",
+                            "source_columns": ["Score"],
+                            "default_value": "0",
+                        },
+                        {
+                            "target_path": "bad_fallback",
+                            "source_columns": ["BadFallback"],
+                            "default_value": "still-not-a-number",
+                        },
+                    ],
+                }
+            ],
+            "mode": "fallback",
+            "pretty": True,
+        },
+    )
+    assert res.status_code == 200
+    records = json.loads(res.text)
+    assert records == [{"name": "Alice", "score": 0, "bad_fallback": None}]
+    assert type(records[0]["score"]) is int

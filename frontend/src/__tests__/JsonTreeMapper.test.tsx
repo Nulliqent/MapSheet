@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import App from '../App';
+import { JsonTreeMapper } from '../components/JsonTreeMapper';
 import { apiClient } from '../api/client';
 import type {
   SheetPreview,
@@ -347,5 +348,35 @@ describe('Step 3: Interactive JSON-Tree Mapper & View Toggle', () => {
     await user.click(screen.getByRole('button', { name: /^orders/i }));
     expect(screen.getByLabelText(/source column 1 for product\.sku/i)).toHaveValue('SKU');
     expect(screen.getByLabelText(/source column 1 for customer\.contact\.email/i)).toHaveValue('');
+  });
+
+  it('displays a (missing) option and warning badge when a mapped source column is absent from sourceHeaders', () => {
+    render(
+      <JsonTreeMapper
+        fields={[{ path: 'product.sku', type: 'string', required: true, default: null }]}
+        sourceHeaders={['SKU', 'Brand']}
+        getRuleForField={() => ({
+          target_path: 'product.sku',
+          source_columns: ['Legacy_SKU'],
+          separator: ' ',
+          constant_value: null,
+          use_constant: false,
+          trim: true,
+          casing: 'none',
+          date_format: null,
+          default_value: null,
+        })}
+        onUpdateRule={vi.fn()}
+        sampleRecord={{ product: { sku: null } }}
+        fieldErrorSummary={{}}
+        loadingPreview={false}
+        hasPreview={true}
+      />,
+    );
+
+    const select = screen.getByLabelText(/source column 1 for product\.sku/i) as HTMLSelectElement;
+    expect(select.value).toBe('Legacy_SKU');
+    expect(within(select).getByRole('option', { name: 'Legacy_SKU (missing)' })).toBeInTheDocument();
+    expect(screen.getByTestId('json-tree-missing-col-product.sku')).toHaveTextContent('missing');
   });
 });

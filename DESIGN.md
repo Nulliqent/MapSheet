@@ -26,6 +26,7 @@ Both themes share identical layout topology, `32–36px` compact row rhythm, `1p
 | Success | `--ms-success` / `--ms-success-soft` | `#0e7a4b` / `#e6f5ee` | `#34d399` / `#0f2922` | Auto-matched profiles, valid rows, live coerced values |
 | Warning | `--ms-warning` / `--ms-warning-soft` | `#b45309` / `#fef3c7` | `#fbbf24` / `#2e240e` | New/missing vendor columns, drift notices |
 | Danger | `--ms-danger` / `--ms-danger-soft` | `#c81e1e` / `#fde8e8` | `#f87171` / `#311619` | Coercion/required errors, delete actions |
+| On status | `--ms-on-status` | `#ffffff` | `#082032` | High-contrast text/icons on solid status fills (`--ms-success`, `--ms-warning`) |
 
 ### Browser Surfaces
 - Text selection uses `--ms-selection-bg` / `--ms-selection-fg`.

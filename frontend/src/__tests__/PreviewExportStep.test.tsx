@@ -252,12 +252,16 @@ describe('Step 4: Preview & Export', () => {
     const jsonPreview = screen.getByTestId('json-preview-code');
     expect(jsonPreview.textContent).toContain('\n  {');
 
-    // Toggle to Minified -> single-line compact JSON
+    // Toggle to Minified -> single-line compact JSON (includes both US-1 and US-2 in fallback mode)
     await user.click(screen.getByRole('button', { name: /^minified$/i }));
     expect(jsonPreview.textContent).not.toContain('\n');
+    expect(jsonPreview.textContent).toContain('"US-1"');
+    expect(jsonPreview.textContent).toContain('"US-2"');
 
-    // Switch export mode to Skip invalid rows
+    // Switch export mode to Skip invalid rows -> live JSON preview immediately excludes invalid US-2
     await user.click(screen.getByRole('button', { name: /skip invalid rows/i }));
+    expect(jsonPreview.textContent).toContain('"US-1"');
+    expect(jsonPreview.textContent).not.toContain('"US-2"');
 
     // Download .json triggers exportTransform with mode=skip_invalid, pretty=false
     await user.click(screen.getByRole('button', { name: /download \.json/i }));

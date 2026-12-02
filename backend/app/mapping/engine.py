@@ -102,7 +102,7 @@ def _extract_raw_value(rule: FieldMappingRule | None, row_values: dict[str, Any]
             continue
         if isinstance(cell, str):
             part = cell.strip() if rule.trim else cell
-            if (rule.trim and part == "") or (not rule.trim and part == ""):
+            if part == "":
                 continue
             parts.append(part)
         elif isinstance(cell, (datetime.datetime, datetime.date)):
@@ -213,6 +213,25 @@ def _coerce_date(value: Any, date_format: str | None, casing: CasingMode) -> str
     return _apply_casing(formatted, casing)
 
 
+def _coerce_value(
+    value: Any,
+    field_type: FieldType,
+    date_format: str | None = None,
+    *,
+    trim: bool = True,
+    casing: CasingMode = "none",
+) -> Any:
+    if field_type == "string":
+        return _coerce_string(value, trim=trim, casing=casing)
+    if field_type == "number":
+        return _coerce_number(value)
+    if field_type == "boolean":
+        return _coerce_boolean(value)
+    if field_type == "date":
+        return _coerce_date(value, date_format=date_format, casing=casing)
+    return value
+
+
 def _serialize_raw_value(value: Any) -> Any:
     if isinstance(value, (datetime.datetime, datetime.date)):
         return value.isoformat()
@@ -289,16 +308,13 @@ def transform_table_rows_detailed(
                     continue
 
             try:
-                if field.type == "string":
-                    coerced: Any = _coerce_string(raw_value, trim=trim, casing=casing)
-                elif field.type == "number":
-                    coerced = _coerce_number(raw_value)
-                elif field.type == "boolean":
-                    coerced = _coerce_boolean(raw_value)
-                elif field.type == "date":
-                    coerced = _coerce_date(raw_value, date_format=date_format, casing=casing)
-                else:
-                    coerced = raw_value
+                coerced = _coerce_value(
+                    raw_value,
+                    field.type,
+                    date_format,
+                    trim=trim,
+                    casing=casing,
+                )
                 set_nested_path(record, field.path, coerced)
             except CoercionError as exc:
                 row_valid = False
@@ -319,7 +335,20 @@ def transform_table_rows_detailed(
                     if (rule is not None and not _is_missing(rule.default_value, trim=False))
                     else (field.default if not _is_missing(field.default, trim=False) else None)
                 )
-                set_nested_path(record, field.path, fallback_value)
+                if fallback_value is not None:
+                    try:
+                        coerced_fallback = _coerce_value(
+                            fallback_value,
+                            field.type,
+                            date_format,
+                            trim=trim,
+                            casing=casing,
+                        )
+                    except CoercionError:
+                        coerced_fallback = None
+                else:
+                    coerced_fallback = None
+                set_nested_path(record, field.path, coerced_fallback)
 
         detailed_rows.append(
             {
@@ -335,30 +364,6 @@ def transform_table_rows_detailed(
         )
 
     return detailed_rows, errors
-
-
-def transform_table_rows(
-    *,
-    upload_id: str,
-    sheet: str,
-    fields: list[TargetFieldSpec],
-    mappings: list[FieldMappingRule],
-    rows: list[dict[str, Any]],
-) -> tuple[list[tuple[dict[str, Any], bool]], list[dict[str, Any]]]:
-    """Transform rows for one Source Table.
-
-    Returns:
-      - list of (output_record, is_valid) tuples
-      - list of error dicts for all failed field evaluations
-    """
-    detailed_rows, errors = transform_table_rows_detailed(
-        upload_id=upload_id,
-        sheet=sheet,
-        fields=fields,
-        mappings=mappings,
-        rows=rows,
-    )
-    return [(item["record"], item["is_valid"]) for item in detailed_rows], errors
 
 
 def build_field_error_summary(errors: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:

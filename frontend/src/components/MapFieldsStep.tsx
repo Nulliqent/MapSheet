@@ -481,7 +481,7 @@ export function MapFieldsStep({
                         className="rounded px-1 py-0 text-[9px] font-bold uppercase tracking-wide"
                         style={{
                           backgroundColor: 'var(--ms-warning)',
-                          color: '#ffffff',
+                          color: 'var(--ms-on-status)',
                         }}
                       >
                         New

@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { AlertCircle, Plus, X } from 'lucide-react';
+import { AlertCircle, AlertTriangle, Plus, X } from 'lucide-react';
 import type {
   CasingMode,
   FieldErrorSummary,
@@ -390,67 +390,96 @@ export function JsonTreeMapper({
                     />
                   ) : (
                     <>
-                      {colSlots.map((selectedCol, idx) => (
-                        <div key={idx} className="inline-flex items-center gap-1">
-                          {idx > 0 && (
-                            <span
-                              className="text-[11px] font-semibold"
-                              style={{ color: 'var(--ms-fg-muted)' }}
-                            >
-                              +
-                            </span>
-                          )}
-                          <select
-                            aria-label={`Source column ${idx + 1} for ${field.path}`}
-                            value={selectedCol}
-                            onChange={(e) => {
-                              const val = e.target.value;
-                              onUpdateRule(field.path, (prev) => {
-                                const nextCols =
-                                  prev.source_columns.length > 0 ? [...prev.source_columns] : [''];
-                                nextCols[idx] = val;
-                                if (nextCols.length === 1 && nextCols[0] === '') {
-                                  return { ...prev, source_columns: [] };
-                                }
-                                return { ...prev, source_columns: nextCols };
-                              });
-                            }}
-                            className="ms-mono h-6 rounded border px-1.5 text-[11px]"
-                            style={{
-                              backgroundColor: 'var(--ms-ground)',
-                              borderColor: 'var(--ms-border-strong)',
-                              color: 'var(--ms-fg)',
-                            }}
-                          >
-                            <option value="">— Unmapped —</option>
-                            {sourceHeaders.map((h) => (
-                              <option key={h} value={h}>
-                                {h}
-                              </option>
-                            ))}
-                          </select>
-
-                          {idx > 0 && (
-                            <button
-                              type="button"
-                              aria-label={`Remove column ${idx + 1} for ${field.path}`}
-                              onClick={() =>
-                                onUpdateRule(field.path, (prev) => ({
-                                  ...prev,
-                                  source_columns: prev.source_columns.filter((_, i) => i !== idx),
-                                }))
-                              }
-                              className="flex h-5 w-5 items-center justify-center rounded border cursor-pointer"
+                      {colSlots.map((selectedCol, idx) => {
+                        const isMissingCol =
+                          selectedCol !== '' && !sourceHeaders.includes(selectedCol);
+                        return (
+                          <div key={idx} className="inline-flex items-center gap-1">
+                            {idx > 0 && (
+                              <span
+                                className="text-[11px] font-semibold"
+                                style={{ color: 'var(--ms-fg-muted)' }}
+                              >
+                                +
+                              </span>
+                            )}
+                            <select
+                              aria-label={`Source column ${idx + 1} for ${field.path}`}
+                              value={selectedCol}
+                              onChange={(e) => {
+                                const val = e.target.value;
+                                onUpdateRule(field.path, (prev) => {
+                                  const nextCols =
+                                    prev.source_columns.length > 0
+                                      ? [...prev.source_columns]
+                                      : [''];
+                                  nextCols[idx] = val;
+                                  if (nextCols.length === 1 && nextCols[0] === '') {
+                                    return { ...prev, source_columns: [] };
+                                  }
+                                  return { ...prev, source_columns: nextCols };
+                                });
+                              }}
+                              className="ms-mono h-6 rounded border px-1.5 text-[11px]"
                               style={{
-                                borderColor: 'var(--ms-border)',
-                                color: 'var(--ms-fg-muted)',
+                                backgroundColor: isMissingCol
+                                  ? 'var(--ms-warning-soft)'
+                                  : 'var(--ms-ground)',
+                                borderColor: isMissingCol
+                                  ? 'var(--ms-warning)'
+                                  : 'var(--ms-border-strong)',
+                                color: isMissingCol ? 'var(--ms-warning)' : 'var(--ms-fg)',
                               }}
                             >
-                              <X className="h-3 w-3" aria-hidden="true" />
-                            </button>
-                          )}
-                        </div>
-                      ))}
+                              <option value="">— Unmapped —</option>
+                              {isMissingCol && (
+                                <option value={selectedCol}>{selectedCol} (missing)</option>
+                              )}
+                              {sourceHeaders.map((h) => (
+                                <option key={h} value={h}>
+                                  {h}
+                                </option>
+                              ))}
+                            </select>
+
+                            {isMissingCol && (
+                              <span
+                                data-testid={`json-tree-missing-col-${field.path}`}
+                                title={`Missing source column: ${selectedCol}`}
+                                className="inline-flex items-center gap-0.5 rounded border px-1 py-0.5 text-[10px] font-semibold"
+                                style={{
+                                  backgroundColor: 'var(--ms-warning-soft)',
+                                  borderColor: 'var(--ms-warning)',
+                                  color: 'var(--ms-warning)',
+                                }}
+                              >
+                                <AlertTriangle className="h-2.5 w-2.5 shrink-0" aria-hidden="true" />
+                                <span>missing</span>
+                              </span>
+                            )}
+
+                            {idx > 0 && (
+                              <button
+                                type="button"
+                                aria-label={`Remove column ${idx + 1} for ${field.path}`}
+                                onClick={() =>
+                                  onUpdateRule(field.path, (prev) => ({
+                                    ...prev,
+                                    source_columns: prev.source_columns.filter((_, i) => i !== idx),
+                                  }))
+                                }
+                                className="flex h-5 w-5 items-center justify-center rounded border cursor-pointer"
+                                style={{
+                                  borderColor: 'var(--ms-border)',
+                                  color: 'var(--ms-fg-muted)',
+                                }}
+                              >
+                                <X className="h-3 w-3" aria-hidden="true" />
+                              </button>
+                            )}
+                          </div>
+                        );
+                      })}
 
                       <button
                         type="button"

@@ -187,10 +187,17 @@ export function PreviewExportStep({
     };
   }, [schema, tableInputs, page, onlyErrors]);
 
+  const previewJsonRecords = useMemo(() => {
+    const allRecords = preview?.records ?? [];
+    if (exportMode !== 'skip_invalid') {
+      return allRecords;
+    }
+    return allRecords.filter((_, idx) => preview?.row_meta?.[idx]?.is_valid !== false);
+  }, [preview, exportMode]);
+
   const jsonPreviewText = useMemo(() => {
-    const records = preview?.records ?? [];
-    return pretty ? JSON.stringify(records, null, 2) : JSON.stringify(records);
-  }, [preview, pretty]);
+    return pretty ? JSON.stringify(previewJsonRecords, null, 2) : JSON.stringify(previewJsonRecords);
+  }, [previewJsonRecords, pretty]);
 
   const jsonTokens = useMemo(() => tokenizeJson(jsonPreviewText), [jsonPreviewText]);
 
@@ -786,7 +793,8 @@ export function PreviewExportStep({
                 JSON Preview
               </h2>
               <span className="ms-mono text-[11px]" style={{ color: 'var(--ms-fg-muted)' }}>
-                (Page {page}: {records.length} {records.length === 1 ? 'record' : 'records'})
+                (Page {page}: {previewJsonRecords.length}{' '}
+                {previewJsonRecords.length === 1 ? 'record' : 'records'})
               </span>
             </div>
 

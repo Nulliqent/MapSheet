@@ -165,6 +165,7 @@ def preview_transform(payload: TransformPreviewRequestDTO, request: Request) -> 
     start = (payload.page - 1) * payload.page_size
     end = start + payload.page_size
     paged_rows = filtered_rows[start:end]
+    paged_errors = [err for item in paged_rows for err in item["errors"]]
 
     return {
         "records": [item["record"] for item in paged_rows],
@@ -186,7 +187,7 @@ def preview_transform(payload: TransformPreviewRequestDTO, request: Request) -> 
         "filtered_total": filtered_total,
         "page": payload.page,
         "page_size": payload.page_size,
-        "errors": combined_errors,
+        "errors": paged_errors,
         "field_error_summary": build_field_error_summary(combined_errors),
     }
 
