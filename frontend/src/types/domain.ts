@@ -76,11 +76,22 @@ export interface FieldMappingRule {
 export interface TransformError {
   table_id: string;
   upload_id: string;
+  source_file?: string | null;
   sheet: string;
   row_number: number;
   target_path: string;
   message: string;
   raw_value: unknown;
+}
+
+export interface PreviewRowMeta {
+  table_id: string;
+  upload_id: string;
+  source_file: string;
+  sheet: string;
+  row_number: number;
+  is_valid: boolean;
+  errors: TransformError[];
 }
 
 export interface FieldErrorSummary {
@@ -91,6 +102,7 @@ export interface FieldErrorSummary {
 
 export interface TableTransformInput {
   upload_id: string;
+  source_file?: string;
   sheet: string;
   header_row: number;
   mappings: FieldMappingRule[];
@@ -107,11 +119,29 @@ export interface TransformPreviewRequest {
 
 export interface TransformPreviewResponse {
   records: Record<string, unknown>[];
+  row_meta?: PreviewRowMeta[];
   total_rows: number;
   valid_rows: number;
   invalid_rows: number;
+  filtered_total?: number;
   page: number;
   page_size: number;
   errors: TransformError[];
   field_error_summary: Record<string, FieldErrorSummary>;
+}
+
+export type ExportMode = 'skip_invalid' | 'fallback';
+
+export interface TransformExportRequest {
+  schema_id?: string;
+  fields?: TargetField[];
+  tables: TableTransformInput[];
+  mode: ExportMode;
+  pretty: boolean;
+}
+
+export interface TransformExportResult {
+  jsonText: string;
+  totalRecords: number;
+  skippedRows: number;
 }
