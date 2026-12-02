@@ -2,7 +2,14 @@ import { useEffect, useState } from 'react';
 import { apiClient } from './api/client';
 import { HeaderShell } from './components/HeaderShell';
 import { TargetSchemaStep } from './components/TargetSchemaStep';
-import type { TargetSchema, ThemeMode, WorkspaceStep } from './types/domain';
+import { UploadTablesStep } from './components/UploadTablesStep';
+import type {
+  SelectedSourceTable,
+  TargetSchema,
+  ThemeMode,
+  UploadedSourceFile,
+  WorkspaceStep,
+} from './types/domain';
 
 const THEME_STORAGE_KEY = 'mapsheet-theme';
 
@@ -17,6 +24,8 @@ export default function App() {
   const [schemas, setSchemas] = useState<TargetSchema[]>([]);
   const [selectedSchemaId, setSelectedSchemaId] = useState<string | null>(null);
   const [loadingSchemas, setLoadingSchemas] = useState(true);
+  const [uploadedFiles, setUploadedFiles] = useState<UploadedSourceFile[]>([]);
+  const [selectedTables, setSelectedTables] = useState<SelectedSourceTable[]>([]);
 
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme);
@@ -53,7 +62,12 @@ export default function App() {
     }
   };
 
-  const canProceed = activeStep === 1 ? Boolean(selectedSchemaId) : true;
+  const canProceed =
+    activeStep === 1
+      ? Boolean(selectedSchemaId)
+      : activeStep === 2
+        ? selectedTables.length > 0
+        : true;
 
   return (
     <div className="flex h-full flex-col">
@@ -76,7 +90,16 @@ export default function App() {
         />
       )}
 
-      {activeStep > 1 && (
+      {activeStep === 2 && (
+        <UploadTablesStep
+          uploadedFiles={uploadedFiles}
+          selectedTables={selectedTables}
+          onUploadedFilesChange={setUploadedFiles}
+          onSelectedTablesChange={setSelectedTables}
+        />
+      )}
+
+      {activeStep > 2 && (
         <main className="flex flex-1 items-center justify-center p-8">
           <div
             className="max-w-md rounded-md border p-6 text-center"
@@ -89,18 +112,18 @@ export default function App() {
               Step {activeStep} — Not Available Yet
             </h2>
             <p className="mt-2 text-xs leading-relaxed" style={{ color: 'var(--ms-fg-muted)' }}>
-              Your Target Schema is ready. Upload &amp; Tables, Field Mapping, and Preview &amp; Export will be enabled in upcoming releases.
+              Your Target Schema and Source Tables are ready. Field Mapping and Preview &amp; Export will be enabled in upcoming releases.
             </p>
             <button
               type="button"
-              onClick={() => setActiveStep(1)}
+              onClick={() => setActiveStep(2)}
               className="mt-4 rounded px-3 py-1.5 text-xs font-semibold cursor-pointer"
               style={{
                 backgroundColor: 'var(--ms-primary)',
                 color: 'var(--ms-primary-fg)',
               }}
             >
-              Back to Target Schema
+              Back to Upload &amp; Tables
             </button>
           </div>
         </main>

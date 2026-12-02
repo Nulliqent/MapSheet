@@ -1,9 +1,19 @@
-import type { TargetField, TargetSchema, TargetSchemaWrite } from '../types/domain';
+import type {
+  SheetPreview,
+  TargetField,
+  TargetSchema,
+  TargetSchemaWrite,
+  UploadedSourceFile,
+} from '../types/domain';
 
 async function request<T>(url: string, init?: RequestInit): Promise<T> {
+  const isFormData = init?.body instanceof FormData;
+  const headers: HeadersInit = isFormData
+    ? { ...(init?.headers ?? {}) }
+    : { 'Content-Type': 'application/json', ...(init?.headers ?? {}) };
   const res = await fetch(url, {
-    headers: { 'Content-Type': 'application/json', ...(init?.headers ?? {}) },
     ...init,
+    headers,
   });
   if (!res.ok) {
     let detail = `Request failed (${res.status})`;
@@ -47,5 +57,23 @@ export const apiClient = {
       method: 'POST',
       body: JSON.stringify({ sample }),
     });
+  },
+  uploadSourceFile(file: File): Promise<UploadedSourceFile> {
+    const formData = new FormData();
+    formData.append('file', file);
+    return request<UploadedSourceFile>('/api/uploads', {
+      method: 'POST',
+      body: formData,
+    });
+  },
+  deleteSourceFile(uploadId: string): Promise<void> {
+    return request<void>(`/api/uploads/${encodeURIComponent(uploadId)}`, {
+      method: 'DELETE',
+    });
+  },
+  previewSheet(uploadId: string, sheet: string, headerRow = 1): Promise<SheetPreview> {
+    return request<SheetPreview>(
+      `/api/uploads/${encodeURIComponent(uploadId)}/sheets/${encodeURIComponent(sheet)}/preview?header_row=${headerRow}`,
+    );
   },
 };
