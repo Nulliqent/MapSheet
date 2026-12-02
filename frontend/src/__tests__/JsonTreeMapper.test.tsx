@@ -21,6 +21,13 @@ vi.mock('../api/client', () => ({
     deleteSourceFile: vi.fn(),
     previewSheet: vi.fn(),
     previewTransform: vi.fn(),
+    listProfiles: vi.fn().mockResolvedValue([]),
+    getProfile: vi.fn(),
+    createProfile: vi.fn(),
+    updateProfile: vi.fn(),
+    deleteProfile: vi.fn(),
+    matchProfiles: vi.fn().mockResolvedValue([]),
+    exportTransform: vi.fn(),
   },
 }));
 
