@@ -1,0 +1,14 @@
+services:
+  mapsheet:
+    build: .
+    ports:
+      - "8000:8000"
+    volumes:
+      - mapsheet_data:/data
+    environment:
+      - MAPSHEET_DB_PATH=/data/mapsheet.db
+      - MAPSHEET_UPLOAD_DIR=/tmp/mapsheet
+    restart: unless-stopped
+
+volumes:
+  mapsheet_data:

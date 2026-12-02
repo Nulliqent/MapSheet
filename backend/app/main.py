@@ -1,0 +1,49 @@
+from __future__ import annotations
+
+import os
+from pathlib import Path
+
+from fastapi import FastAPI
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
+
+from backend.app.api.schemas import router as schemas_router
+from backend.app.storage.db import SchemaRepository
+
+
+def create_app(
+    db_path: str | None = None,
+    static_dir: str | None = None,
+) -> FastAPI:
+    resolved_db = db_path or os.getenv("MAPSHEET_DB_PATH", "/tmp/mapsheet-dev.db")
+    resolved_static = static_dir if static_dir is not None else os.getenv("MAPSHEET_STATIC_DIR", "")
+
+    application = FastAPI(title="MapSheet API", version="0.1.0")
+    application.state.schema_repo = SchemaRepository(resolved_db)
+
+    @application.get("/api/health")
+    def health() -> dict[str, str]:
+        return {"status": "ok"}
+
+    application.include_router(schemas_router)
+
+    if resolved_static:
+        static_path = Path(resolved_static)
+        if static_path.is_dir():
+            assets_dir = static_path / "assets"
+            if assets_dir.is_dir():
+                application.mount("/assets", StaticFiles(directory=str(assets_dir)), name="assets")
+
+            index_file = static_path / "index.html"
+
+            @application.get("/{full_path:path}")
+            def serve_spa(full_path: str) -> FileResponse:
+                candidate = (static_path / full_path).resolve()
+                if full_path and candidate.is_file() and str(candidate).startswith(str(static_path.resolve())):
+                    return FileResponse(str(candidate))
+                return FileResponse(str(index_file))
+
+    return application
+
+
+app = create_app()

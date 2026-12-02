@@ -1,0 +1,106 @@
+@import "tailwindcss";
+
+:root,
+[data-theme="light"] {
+  --ms-shell-bg: #0f292e;
+  --ms-shell-border: #1a3f46;
+  --ms-shell-fg: #f1f7f6;
+  --ms-shell-muted: #9eb9bd;
+  --ms-shell-pill: #183d44;
+  --ms-shell-pill-active: #0d7a6f;
+
+  --ms-ground: #f7f9f8;
+  --ms-surface: #ffffff;
+  --ms-surface-subtle: #eef3f1;
+  --ms-border: #dce4e1;
+  --ms-border-strong: #c2cfca;
+
+  --ms-fg: #112224;
+  --ms-fg-muted: #4a6063;
+
+  --ms-primary: #0d7a6f;
+  --ms-primary-hover: #0a635a;
+  --ms-primary-fg: #ffffff;
+  --ms-primary-soft: #e3f4f1;
+
+  --ms-success: #0e7a4b;
+  --ms-success-soft: #e6f5ee;
+  --ms-warning: #b45309;
+  --ms-warning-soft: #fef3c7;
+  --ms-danger: #c81e1e;
+  --ms-danger-soft: #fde8e8;
+
+  --ms-focus-ring: #0d7a6f;
+  --ms-selection-bg: #ccebe5;
+  --ms-selection-fg: #0b2629;
+}
+
+[data-theme="dark"] {
+  --ms-shell-bg: #0a0e14;
+  --ms-shell-border: #1e2631;
+  --ms-shell-fg: #e6edf3;
+  --ms-shell-muted: #8b949e;
+  --ms-shell-pill: #161b22;
+  --ms-shell-pill-active: #1d3649;
+
+  --ms-ground: #0d1117;
+  --ms-surface: #161b22;
+  --ms-surface-subtle: #1c222b;
+  --ms-border: #262c36;
+  --ms-border-strong: #374151;
+
+  --ms-fg: #e6edf3;
+  --ms-fg-muted: #919ca8;
+
+  --ms-primary: #38bdf8;
+  --ms-primary-hover: #7dd3fc;
+  --ms-primary-fg: #082032;
+  --ms-primary-soft: #122a3a;
+
+  --ms-success: #34d399;
+  --ms-success-soft: #0f2922;
+  --ms-warning: #fbbf24;
+  --ms-warning-soft: #2e240e;
+  --ms-danger: #f87171;
+  --ms-danger-soft: #311619;
+
+  --ms-focus-ring: #38bdf8;
+  --ms-selection-bg: #1b435a;
+  --ms-selection-fg: #e6edf3;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+  background-color: var(--ms-ground);
+  color: var(--ms-fg);
+  font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+::selection {
+  background-color: var(--ms-selection-bg);
+  color: var(--ms-selection-fg);
+}
+
+input,
+textarea,
+select {
+  caret-color: var(--ms-primary);
+}
+
+:focus-visible {
+  outline: 2px solid var(--ms-focus-ring);
+  outline-offset: 2px;
+}
+
+.ms-mono {
+  font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-variant-numeric: tabular-nums;
+}
