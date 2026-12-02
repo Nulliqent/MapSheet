@@ -1,0 +1,53 @@
+# MapSheet Design System
+
+Derived from the finished **MapSheet** workbench (`frontend/src/index.css` and `frontend/src/components/`). MapSheet is an **Operate**-mode desktop web application pairing **Cartographic Survey Sheet** (light default) with **Dark-Room Data Bench** (dark toggle).
+
+## Visual Direction & Themes
+
+Both themes share identical layout topology, `32–36px` compact row rhythm, `1px` structural hairlines, and `150ms` state-only transitions. Theme state persists in `localStorage` (`mapsheet-theme`) and applies via `data-theme="light" | "dark"` on `<html>`.
+
+### Color Tokens (`frontend/src/index.css`)
+
+| Role | CSS Variable | Light (`Cartographic Survey Sheet`) | Dark (`Dark-Room Data Bench`) | Usage |
+| :--- | :--- | :--- | :--- | :--- |
+| Shell background | `--ms-shell-bg` | `#0f292e` | `#0a0e14` | Top 56px navigation header |
+| Shell border | `--ms-shell-border` | `#1a3f46` | `#1e2631` | Shell dividers & pill borders |
+| Shell foreground | `--ms-shell-fg` | `#f1f7f6` | `#e6edf3` | Brand mark, completed steps, utility icons |
+| Shell muted | `--ms-shell-muted` | `#9eb9bd` | `#8b949e` | Inactive step labels |
+| Shell pill / active | `--ms-shell-pill` / `--ms-shell-pill-active` | `#183d44` / `#0d7a6f` | `#161b22` / `#1d3649` | Step pills and header buttons |
+| Ground | `--ms-ground` | `#f7f9f8` | `#0d1117` | Main workspace canvas & input wells |
+| Surface | `--ms-surface` | `#ffffff` | `#161b22` | Cards, rails, mapping tables, JSON panels |
+| Subtle surface | `--ms-surface-subtle` | `#eef3f1` | `#1c222b` | Table headers, secondary buttons, footer bars |
+| Border / strong | `--ms-border` / `--ms-border-strong` | `#dce4e1` / `#c2cfca` | `#262c36` / `#374151` | 1px structural hairlines & input outlines |
+| Primary text | `--ms-fg` | `#112224` | `#e6edf3` | Headings, cell values, labels (≥ 4.5:1) |
+| Muted text | `--ms-fg-muted` | `#4a6063` | `#919ca8` | Descriptions, column headers, row counts (≥ 4.5:1) |
+| Primary action | `--ms-primary` / `--ms-primary-fg` | `#0d7a6f` / `#ffffff` | `#38bdf8` / `#082032` | Primary CTAs, active tabs, focus rings |
+| Primary hover / soft | `--ms-primary-hover` / `--ms-primary-soft` | `#0a635a` / `#e3f4f1` | `#7dd3fc` / `#122a3a` | Hover fills & active row tints |
+| Success | `--ms-success` / `--ms-success-soft` | `#0e7a4b` / `#e6f5ee` | `#34d399` / `#0f2922` | Auto-matched profiles, valid rows, live coerced values |
+| Warning | `--ms-warning` / `--ms-warning-soft` | `#b45309` / `#fef3c7` | `#fbbf24` / `#2e240e` | New/missing vendor columns, drift notices |
+| Danger | `--ms-danger` / `--ms-danger-soft` | `#c81e1e` / `#fde8e8` | `#f87171` / `#311619` | Coercion/required errors, delete actions |
+
+### Browser Surfaces
+- Text selection uses `--ms-selection-bg` / `--ms-selection-fg`.
+- Input carets use `--ms-primary`.
+- `:focus-visible` renders a `2px solid var(--ms-focus-ring)` outline with `2px` offset across all interactive controls.
+
+## Typography & Density
+
+- **UI Sans**: `"Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif` — fixed scale (`text-lg` 18px page headings, `text-sm` 14px primary inputs, `text-xs` 12px controls/labels, `text-[11px]` uppercase tracked table headers).
+- **Data Monospace (`.ms-mono`)**: `"JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace` with `font-variant-numeric: tabular-nums` — reserved strictly for dot-paths, row numbers, cell previews, and JSON payloads.
+- **Row Rhythm**: Compact `32–36px` data rows with `1px` borders and `12–16px` panel gutters for high-density spreadsheet inspection on desktop viewports.
+
+## Core Layout & Component Patterns
+
+1. **Top Shell (`HeaderShell.tsx`)**: Fixed `56px` committed shell housing the bespoke SVG grid-to-arrow mark, clickable 4-step horizontal stepper (`1. Target Schema → 2. Upload & Tables → 3. Map Fields → 4. Preview & Export`), theme toggle button, and `Next Step` primary CTA.
+2. **Left Context Rail (`256px`)**: Hosts saved **Target Schemas** (Step 1), uploaded **Source Files** & worksheet toggles (Step 2), and active **Source Tables** + **Source Columns** with amber `New` drift badges (Step 3).
+3. **Step 3 Dual Mapper (`MapFieldsStep.tsx` + `JsonTreeMapper.tsx` + `ProfileMatchBar.tsx`)**:
+   - Auto-match **Mapping Profile** banner (`XX% header overlap`, one-click Apply, `New` / `Missing` column pills, Save/Update/Import/Export).
+   - Accessible segmented toggle between **Table Pipeline** (default inline rule chain + Row 1 sample preview) and **JSON-Tree** (indented JSON tree with line numbers, inline selectors, transform pills, and live coerced values).
+4. **Step 4 Validation & Export (`PreviewExportStep.tsx`)**: Summary metrics (`total`, `valid`, `invalid`), `All rows` / `Invalid rows only` filter, paginated **Output Records** table with inline error highlights, live syntax-highlighted JSON preview (`Pretty | Minified`), `Skip invalid rows` vs. `Include with null fallback` toggle, Download `.json`, and Copy to Clipboard.
+
+## Accessibility Baseline
+
+- WCAG AA contrast ratios (≥ 4.5:1 body/label text) verified across both light and dark token sets.
+- Semantic landmarks (`<header>`, `<nav aria-label="Workflow steps">`, `<aside>`, `<main>`), `aria-current="step"`, explicit form labels (`htmlFor` / `aria-label`), `role="alert"` / `role="status"` live regions, and keyboard-accessible controls throughout.
