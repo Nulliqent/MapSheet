@@ -7,10 +7,12 @@ from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
+from backend.app.api.profiles import router as profiles_router
 from backend.app.api.schemas import router as schemas_router
 from backend.app.api.transform import router as transform_router
 from backend.app.api.uploads import router as uploads_router
 from backend.app.storage.db import SchemaRepository
+from backend.app.storage.profiles import ProfileRepository
 from backend.app.storage.uploads import UploadStore
 
 
@@ -26,6 +28,7 @@ def create_app(
 
     application = FastAPI(title="MapSheet API", version="0.1.0")
     application.state.schema_repo = SchemaRepository(resolved_db)
+    application.state.profile_repo = ProfileRepository(resolved_db)
     application.state.upload_store = UploadStore(resolved_upload_dir, ttl_seconds=upload_ttl_seconds)
 
     @application.get("/api/health")
@@ -33,6 +36,7 @@ def create_app(
         return {"status": "ok"}
 
     application.include_router(schemas_router)
+    application.include_router(profiles_router)
     application.include_router(uploads_router)
     application.include_router(transform_router)
 

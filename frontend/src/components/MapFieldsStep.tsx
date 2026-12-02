@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
   AlertCircle,
+  AlertTriangle,
   CheckCircle2,
   Columns3,
   FileSpreadsheet,
@@ -9,10 +10,13 @@ import {
   X,
 } from 'lucide-react';
 import { apiClient } from '../api/client';
+import { ProfileMatchBar } from './ProfileMatchBar';
 import type {
   CasingMode,
   FieldMappingRule,
   FieldType,
+  MappingProfile,
+  ProfileMatchResult,
   SelectedSourceTable,
   TargetField,
   TargetSchema,
@@ -94,6 +98,13 @@ export function MapFieldsStep({
   const [previewError, setPreviewError] = useState<string | null>(null);
   const [loadingPreview, setLoadingPreview] = useState(false);
 
+  const [profileMatches, setProfileMatches] = useState<ProfileMatchResult[]>([]);
+  const [selectedMatchId, setSelectedMatchId] = useState<string | null>(null);
+  const [appliedProfilesByTable, setAppliedProfilesByTable] = useState<
+    Record<string, MappingProfile | null>
+  >({});
+  const [matchRefreshKey, setMatchRefreshKey] = useState(0);
+
   // Keep activeTableId valid when selectedTables changes
   useEffect(() => {
     if (selectedTables.length === 0) {
@@ -151,6 +162,79 @@ export function MapFieldsStep({
     }
     return set;
   }, [activeRulesByPath]);
+
+  // Auto-match saved Mapping Profiles whenever active Target Schema or Source Table changes
+  useEffect(() => {
+    if (!schema || !activeTable || activeTable.headers.length === 0) {
+      setProfileMatches([]);
+      setSelectedMatchId(null);
+      return;
+    }
+
+    let active = true;
+    apiClient
+      .matchProfiles(schema.id, activeTable.headers)
+      .then((results) => {
+        if (!active) return;
+        setProfileMatches(results);
+        setSelectedMatchId((prev) =>
+          prev && results.some((r) => r.profile.id === prev)
+            ? prev
+            : results[0]?.profile.id ?? null,
+        );
+      })
+      .catch(() => {
+        if (!active) return;
+        setProfileMatches([]);
+        setSelectedMatchId(null);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [schema?.id, activeTable?.id, activeTable?.headers, matchRefreshKey]);
+
+  const appliedProfile = activeTable ? appliedProfilesByTable[activeTable.id] ?? null : null;
+
+  // Compute new_columns & missing_columns drift for the active table
+  const { newColumnsSet, missingColumnsList } = useMemo(() => {
+    if (!activeTable) {
+      return { newColumnsSet: new Set<string>(), missingColumnsList: [] as string[] };
+    }
+    const actualSet = new Set(activeTable.headers);
+    if (appliedProfile) {
+      const expectedSet = new Set(appliedProfile.source_headers);
+      const newCols = activeTable.headers.filter((h) => !expectedSet.has(h));
+      const missingCols = appliedProfile.source_headers.filter((h) => !actualSet.has(h));
+      return { newColumnsSet: new Set(newCols), missingColumnsList: missingCols };
+    }
+    const selectedMatch =
+      profileMatches.find((m) => m.profile.id === selectedMatchId) ?? profileMatches[0] ?? null;
+    if (selectedMatch) {
+      return {
+        newColumnsSet: new Set(selectedMatch.new_columns),
+        missingColumnsList: selectedMatch.missing_columns,
+      };
+    }
+    return { newColumnsSet: new Set<string>(), missingColumnsList: [] as string[] };
+  }, [activeTable, appliedProfile, profileMatches, selectedMatchId]);
+
+  const applyProfileToActiveTable = (profile: MappingProfile) => {
+    if (!activeTable || !schema) return;
+    const rulesByPath = new Map(profile.mappings.map((m) => [m.target_path, m]));
+    const nextRules = schema.fields.map((field) => {
+      const matchedRule = rulesByPath.get(field.path);
+      return matchedRule ? { ...matchedRule, source_columns: [...matchedRule.source_columns] } : createDefaultRule(field.path);
+    });
+    onTableMappingsChange({
+      ...tableMappings,
+      [activeTable.id]: nextRules,
+    });
+    setAppliedProfilesByTable((prev) => ({
+      ...prev,
+      [activeTable.id]: profile,
+    }));
+  };
 
   // Fetch live Row 1 transformed sample preview & field error summary for active table
   useEffect(() => {
@@ -368,6 +452,7 @@ export function MapFieldsStep({
             <div className="flex flex-wrap gap-1.5">
               {activeTable.headers.map((header) => {
                 const isMapped = mappedColumnsSet.has(header);
+                const isNew = newColumnsSet.has(header);
                 return (
                   <span
                     key={header}
@@ -375,15 +460,60 @@ export function MapFieldsStep({
                     style={{
                       backgroundColor: isMapped
                         ? 'var(--ms-primary-soft)'
-                        : 'var(--ms-surface-subtle)',
-                      borderColor: isMapped ? 'var(--ms-primary)' : 'var(--ms-border)',
+                        : isNew
+                          ? 'var(--ms-warning-soft)'
+                          : 'var(--ms-surface-subtle)',
+                      borderColor: isMapped
+                        ? 'var(--ms-primary)'
+                        : isNew
+                          ? 'var(--ms-warning)'
+                          : 'var(--ms-border)',
                       color: isMapped ? 'var(--ms-primary)' : 'var(--ms-fg)',
                     }}
                   >
-                    {header}
+                    <span>{header}</span>
+                    {isNew && (
+                      <span
+                        data-testid={`new-col-badge-${header}`}
+                        className="rounded px-1 py-0 text-[9px] font-bold uppercase tracking-wide"
+                        style={{
+                          backgroundColor: 'var(--ms-warning)',
+                          color: '#ffffff',
+                        }}
+                      >
+                        New
+                      </span>
+                    )}
                   </span>
                 );
               })}
+            </div>
+          )}
+
+          {missingColumnsList.length > 0 && (
+            <div className="mt-3 pt-2.5 border-t" style={{ borderColor: 'var(--ms-border)' }}>
+              <h3
+                className="text-[10px] font-semibold uppercase tracking-wider mb-1.5 flex items-center gap-1"
+                style={{ color: 'var(--ms-danger)' }}
+              >
+                <AlertTriangle className="h-3 w-3" aria-hidden="true" />
+                <span>Missing Expected ({missingColumnsList.length})</span>
+              </h3>
+              <div className="flex flex-wrap gap-1.5">
+                {missingColumnsList.map((col) => (
+                  <span
+                    key={col}
+                    className="ms-mono inline-flex items-center gap-1 rounded border px-2 py-0.5 text-[11px]"
+                    style={{
+                      backgroundColor: 'var(--ms-danger-soft)',
+                      borderColor: 'var(--ms-danger)',
+                      color: 'var(--ms-danger)',
+                    }}
+                  >
+                    {col}
+                  </span>
+                ))}
+              </div>
             </div>
           )}
         </section>
@@ -456,6 +586,39 @@ export function MapFieldsStep({
             )}
           </div>
         </div>
+
+        {/* Mapping Profile Auto-Match Banner & Save/Import/Export Controls */}
+        <ProfileMatchBar
+          schema={schema}
+          activeTable={activeTable}
+          currentRules={schema.fields.map((field) => getRuleForField(field))}
+          matches={profileMatches}
+          selectedMatchId={selectedMatchId}
+          appliedProfile={appliedProfile}
+          onSelectMatchId={setSelectedMatchId}
+          onApplyMatch={(match) => applyProfileToActiveTable(match.profile)}
+          onProfileSaved={(profile) => {
+            setAppliedProfilesByTable((prev) => ({
+              ...prev,
+              [activeTable.id]: profile,
+            }));
+            setMatchRefreshKey((k) => k + 1);
+          }}
+          onProfileImported={(profile) => {
+            applyProfileToActiveTable(profile);
+            setMatchRefreshKey((k) => k + 1);
+          }}
+          onProfileDeleted={(deletedId) => {
+            setAppliedProfilesByTable((prev) => {
+              const next = { ...prev };
+              for (const key of Object.keys(next)) {
+                if (next[key]?.id === deletedId) next[key] = null;
+              }
+              return next;
+            });
+            setMatchRefreshKey((k) => k + 1);
+          }}
+        />
 
         {previewError && (
           <div
@@ -604,7 +767,10 @@ export function MapFieldsStep({
                             />
                           ) : (
                             <>
-                              {colSlots.map((selectedCol, idx) => (
+                              {colSlots.map((selectedCol, idx) => {
+                                const isMissingCol =
+                                  selectedCol !== '' && !activeTable.headers.includes(selectedCol);
+                                return (
                                 <div key={idx} className="inline-flex items-center gap-1">
                                   {idx > 0 && (
                                     <span
@@ -633,12 +799,21 @@ export function MapFieldsStep({
                                     }}
                                     className="ms-mono h-7 rounded border px-2 text-xs"
                                     style={{
-                                      backgroundColor: 'var(--ms-ground)',
-                                      borderColor: 'var(--ms-border-strong)',
-                                      color: 'var(--ms-fg)',
+                                      backgroundColor: isMissingCol
+                                        ? 'var(--ms-danger-soft)'
+                                        : 'var(--ms-ground)',
+                                      borderColor: isMissingCol
+                                        ? 'var(--ms-danger)'
+                                        : 'var(--ms-border-strong)',
+                                      color: isMissingCol ? 'var(--ms-danger)' : 'var(--ms-fg)',
                                     }}
                                   >
                                     <option value="">— Unmapped —</option>
+                                    {isMissingCol && (
+                                      <option value={selectedCol}>
+                                        {selectedCol} (missing)
+                                      </option>
+                                    )}
                                     {activeTable.headers.map((h) => (
                                       <option key={h} value={h}>
                                         {h}
@@ -668,7 +843,8 @@ export function MapFieldsStep({
                                     </button>
                                   )}
                                 </div>
-                              ))}
+                                );
+                              })}
 
                               <button
                                 type="button"
@@ -811,6 +987,31 @@ export function MapFieldsStep({
                             }}
                           />
                         </div>
+
+                        {!rule.use_constant &&
+                          rule.source_columns.some(
+                            (col) => col !== '' && !activeTable.headers.includes(col),
+                          ) && (
+                            <div
+                              data-testid={`missing-col-warning-${field.path}`}
+                              className="mt-1.5 inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[10px] font-semibold"
+                              style={{
+                                backgroundColor: 'var(--ms-danger-soft)',
+                                borderColor: 'var(--ms-danger)',
+                                color: 'var(--ms-danger)',
+                              }}
+                            >
+                              <AlertTriangle className="h-3 w-3 shrink-0" aria-hidden="true" />
+                              <span>
+                                Missing source column:{' '}
+                                <span className="ms-mono">
+                                  {rule.source_columns
+                                    .filter((col) => col !== '' && !activeTable.headers.includes(col))
+                                    .join(', ')}
+                                </span>
+                              </span>
+                            </div>
+                          )}
                       </td>
 
                       {/* Col 3: Live Sample Preview (Row 1) */}

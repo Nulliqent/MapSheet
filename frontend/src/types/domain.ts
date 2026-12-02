@@ -115,3 +115,28 @@ export interface TransformPreviewResponse {
   errors: TransformError[];
   field_error_summary: Record<string, FieldErrorSummary>;
 }
+
+export interface MappingProfile {
+  id: string;
+  name: string;
+  schema_id: string;
+  source_headers: string[];
+  mappings: FieldMappingRule[];
+  created_at: string;
+  updated_at: string;
+}
+
+export interface MappingProfileWrite {
+  name: string;
+  schema_id: string;
+  source_headers: string[];
+  mappings: FieldMappingRule[];
+}
+
+export interface ProfileMatchResult {
+  profile: MappingProfile;
+  score: number;
+  overlap_percent: number;
+  missing_columns: string[];
+  new_columns: string[];
+}
