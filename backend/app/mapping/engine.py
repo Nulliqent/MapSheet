@@ -233,24 +233,21 @@ def set_nested_path(target: dict[str, Any], path: str, value: Any) -> None:
     cursor[segments[-1]] = value
 
 
-def transform_table_rows(
+def transform_table_rows_detailed(
     *,
     upload_id: str,
     sheet: str,
     fields: list[TargetFieldSpec],
     mappings: list[FieldMappingRule],
     rows: list[dict[str, Any]],
-) -> tuple[list[tuple[dict[str, Any], bool]], list[dict[str, Any]]]:
-    """Transform rows for one Source Table.
-
-    Returns:
-      - list of (output_record, is_valid) tuples
-      - list of error dicts for all failed field evaluations
-    """
+    source_file: str | None = None,
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """Transform rows for one Source Table with per-row provenance and error metadata."""
     table_id = f"{upload_id}::{sheet}"
+    resolved_source_file = source_file or upload_id
     rules_by_path = {rule.target_path: rule for rule in mappings}
 
-    results: list[tuple[dict[str, Any], bool]] = []
+    detailed_rows: list[dict[str, Any]] = []
     errors: list[dict[str, Any]] = []
 
     for row in rows:
@@ -258,6 +255,7 @@ def transform_table_rows(
         row_values: dict[str, Any] = row["values"]
         record: dict[str, Any] = {}
         row_valid = True
+        row_errors: list[dict[str, Any]] = []
 
         for field in fields:
             rule = rules_by_path.get(field.path)
@@ -275,17 +273,18 @@ def transform_table_rows(
                 else:
                     if field.required:
                         row_valid = False
-                        errors.append(
-                            {
-                                "table_id": table_id,
-                                "upload_id": upload_id,
-                                "sheet": sheet,
-                                "row_number": row_number,
-                                "target_path": field.path,
-                                "message": f"Required field '{field.path}' is missing.",
-                                "raw_value": None,
-                            }
-                        )
+                        err = {
+                            "table_id": table_id,
+                            "upload_id": upload_id,
+                            "source_file": resolved_source_file,
+                            "sheet": sheet,
+                            "row_number": row_number,
+                            "target_path": field.path,
+                            "message": f"Required field '{field.path}' is missing.",
+                            "raw_value": None,
+                        }
+                        row_errors.append(err)
+                        errors.append(err)
                     set_nested_path(record, field.path, None)
                     continue
 
@@ -303,22 +302,63 @@ def transform_table_rows(
                 set_nested_path(record, field.path, coerced)
             except CoercionError as exc:
                 row_valid = False
-                errors.append(
-                    {
-                        "table_id": table_id,
-                        "upload_id": upload_id,
-                        "sheet": sheet,
-                        "row_number": row_number,
-                        "target_path": field.path,
-                        "message": str(exc),
-                        "raw_value": _serialize_raw_value(exc.raw_value),
-                    }
+                err = {
+                    "table_id": table_id,
+                    "upload_id": upload_id,
+                    "source_file": resolved_source_file,
+                    "sheet": sheet,
+                    "row_number": row_number,
+                    "target_path": field.path,
+                    "message": str(exc),
+                    "raw_value": _serialize_raw_value(exc.raw_value),
+                }
+                row_errors.append(err)
+                errors.append(err)
+                fallback_value = (
+                    rule.default_value
+                    if (rule is not None and not _is_missing(rule.default_value, trim=False))
+                    else (field.default if not _is_missing(field.default, trim=False) else None)
                 )
-                set_nested_path(record, field.path, None)
+                set_nested_path(record, field.path, fallback_value)
 
-        results.append((record, row_valid))
+        detailed_rows.append(
+            {
+                "record": record,
+                "is_valid": row_valid,
+                "table_id": table_id,
+                "upload_id": upload_id,
+                "source_file": resolved_source_file,
+                "sheet": sheet,
+                "row_number": row_number,
+                "errors": row_errors,
+            }
+        )
 
-    return results, errors
+    return detailed_rows, errors
+
+
+def transform_table_rows(
+    *,
+    upload_id: str,
+    sheet: str,
+    fields: list[TargetFieldSpec],
+    mappings: list[FieldMappingRule],
+    rows: list[dict[str, Any]],
+) -> tuple[list[tuple[dict[str, Any], bool]], list[dict[str, Any]]]:
+    """Transform rows for one Source Table.
+
+    Returns:
+      - list of (output_record, is_valid) tuples
+      - list of error dicts for all failed field evaluations
+    """
+    detailed_rows, errors = transform_table_rows_detailed(
+        upload_id=upload_id,
+        sheet=sheet,
+        fields=fields,
+        mappings=mappings,
+        rows=rows,
+    )
+    return [(item["record"], item["is_valid"]) for item in detailed_rows], errors
 
 
 def build_field_error_summary(errors: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:

@@ -6,6 +6,8 @@ import type {
   TargetField,
   TargetSchema,
   TargetSchemaWrite,
+  TransformExportRequest,
+  TransformExportResult,
   TransformPreviewRequest,
   TransformPreviewResponse,
   UploadedSourceFile,
@@ -116,5 +118,26 @@ export const apiClient = {
       method: 'POST',
       body: JSON.stringify({ schema_id: schemaId, source_headers: sourceHeaders }),
     });
+  },
+  async exportTransform(payload: TransformExportRequest): Promise<TransformExportResult> {
+    const res = await fetch('/api/transform/export', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    if (!res.ok) {
+      let detail = `Export failed (${res.status})`;
+      try {
+        const body = (await res.json()) as { detail?: string };
+        if (body.detail) detail = body.detail;
+      } catch {
+        // ignore non-JSON error body
+      }
+      throw new Error(detail);
+    }
+    const jsonText = await res.text();
+    const totalRecords = Number(res.headers.get('X-Total-Records') ?? '0');
+    const skippedRows = Number(res.headers.get('X-Skipped-Rows') ?? '0');
+    return { jsonText, totalRecords, skippedRows };
   },
 };

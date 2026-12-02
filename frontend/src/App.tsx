@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { apiClient } from './api/client';
 import { HeaderShell } from './components/HeaderShell';
 import { MapFieldsStep } from './components/MapFieldsStep';
+import { PreviewExportStep } from './components/PreviewExportStep';
 import { TargetSchemaStep } from './components/TargetSchemaStep';
 import { UploadTablesStep } from './components/UploadTablesStep';
 import type {
@@ -118,33 +119,12 @@ export default function App() {
       )}
 
       {activeStep === 4 && (
-        <main className="flex flex-1 items-center justify-center p-8">
-          <div
-            className="max-w-md rounded-md border p-6 text-center"
-            style={{
-              backgroundColor: 'var(--ms-surface)',
-              borderColor: 'var(--ms-border)',
-            }}
-          >
-            <h2 className="text-base font-semibold" style={{ color: 'var(--ms-fg)' }}>
-              Step 4 — Not Available Yet
-            </h2>
-            <p className="mt-2 text-xs leading-relaxed" style={{ color: 'var(--ms-fg-muted)' }}>
-              Your Field Mappings are ready. Full Preview &amp; Export will be enabled in the next release.
-            </p>
-            <button
-              type="button"
-              onClick={() => setActiveStep(3)}
-              className="mt-4 rounded px-3 py-1.5 text-xs font-semibold cursor-pointer"
-              style={{
-                backgroundColor: 'var(--ms-primary)',
-                color: 'var(--ms-primary-fg)',
-              }}
-            >
-              Back to Map Fields
-            </button>
-          </div>
-        </main>
+        <PreviewExportStep
+          schema={selectedSchema}
+          selectedTables={selectedTables}
+          tableMappings={tableMappings}
+          onGoToStep={setActiveStep}
+        />
       )}
     </div>
   );
