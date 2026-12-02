@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import {
   AlertCircle,
   AlertTriangle,
+  Braces,
   CheckCircle2,
   Columns3,
   FileSpreadsheet,
@@ -10,6 +11,7 @@ import {
   X,
 } from 'lucide-react';
 import { apiClient } from '../api/client';
+import { JsonTreeMapper } from './JsonTreeMapper';
 import { ProfileMatchBar } from './ProfileMatchBar';
 import type {
   CasingMode,
@@ -94,6 +96,7 @@ export function MapFieldsStep({
   const [activeTableId, setActiveTableId] = useState<string | null>(
     selectedTables[0]?.id ?? null,
   );
+  const [viewMode, setViewMode] = useState<'table' | 'json-tree'>('table');
   const [preview, setPreview] = useState<TransformPreviewResponse | null>(null);
   const [previewError, setPreviewError] = useState<string | null>(null);
   const [loadingPreview, setLoadingPreview] = useState(false);
@@ -542,6 +545,46 @@ export function MapFieldsStep({
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
+            {/* Segmented View Toggle: Table Pipeline | JSON-Tree */}
+            <div
+              role="group"
+              aria-label="Mapping view mode"
+              className="inline-flex rounded border p-0.5"
+              style={{
+                backgroundColor: 'var(--ms-surface-subtle)',
+                borderColor: 'var(--ms-border)',
+              }}
+            >
+              <button
+                type="button"
+                aria-pressed={viewMode === 'table'}
+                onClick={() => setViewMode('table')}
+                className="inline-flex items-center gap-1.5 rounded px-2.5 py-1 text-[11px] font-medium transition-colors duration-150 cursor-pointer"
+                style={{
+                  backgroundColor: viewMode === 'table' ? 'var(--ms-primary)' : 'transparent',
+                  color: viewMode === 'table' ? 'var(--ms-primary-fg)' : 'var(--ms-fg-muted)',
+                }}
+              >
+                <Table2 className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Table Pipeline</span>
+              </button>
+              <button
+                type="button"
+                aria-pressed={viewMode === 'json-tree'}
+                onClick={() => setViewMode('json-tree')}
+                className="inline-flex items-center gap-1.5 rounded px-2.5 py-1 text-[11px] font-medium transition-colors duration-150 cursor-pointer"
+                style={{
+                  backgroundColor:
+                    viewMode === 'json-tree' ? 'var(--ms-primary)' : 'transparent',
+                  color:
+                    viewMode === 'json-tree' ? 'var(--ms-primary-fg)' : 'var(--ms-fg-muted)',
+                }}
+              >
+                <Braces className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>JSON-Tree</span>
+              </button>
+            </div>
+
             <span
               className="ms-mono rounded border px-2 py-1 text-[11px]"
               style={{
@@ -635,15 +678,27 @@ export function MapFieldsStep({
           </div>
         )}
 
-        {/* Inline Transform Pipeline Table */}
+        {/* Active Mapping View: Table Pipeline or Interactive JSON-Tree */}
         <div className="flex-1 overflow-auto p-4">
-          <div
-            className="rounded-md border overflow-hidden"
-            style={{
-              backgroundColor: 'var(--ms-surface)',
-              borderColor: 'var(--ms-border)',
-            }}
-          >
+          {viewMode === 'json-tree' ? (
+            <JsonTreeMapper
+              fields={schema.fields}
+              sourceHeaders={activeTable.headers}
+              getRuleForField={getRuleForField}
+              onUpdateRule={updateRule}
+              sampleRecord={sampleRecord}
+              fieldErrorSummary={preview?.field_error_summary ?? {}}
+              loadingPreview={loadingPreview}
+              hasPreview={preview !== null}
+            />
+          ) : (
+            <div
+              className="rounded-md border overflow-hidden"
+              style={{
+                backgroundColor: 'var(--ms-surface)',
+                borderColor: 'var(--ms-border)',
+              }}
+            >
             <table className="w-full border-collapse text-left">
               <thead>
                 <tr
@@ -1059,6 +1114,7 @@ export function MapFieldsStep({
               </tbody>
             </table>
           </div>
+          )}
         </div>
       </main>
     </div>
