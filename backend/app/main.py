@@ -8,6 +8,7 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
 from backend.app.api.schemas import router as schemas_router
+from backend.app.api.transform import router as transform_router
 from backend.app.api.uploads import router as uploads_router
 from backend.app.storage.db import SchemaRepository
 from backend.app.storage.uploads import UploadStore
@@ -33,6 +34,7 @@ def create_app(
 
     application.include_router(schemas_router)
     application.include_router(uploads_router)
+    application.include_router(transform_router)
 
     if resolved_static:
         static_path = Path(resolved_static)

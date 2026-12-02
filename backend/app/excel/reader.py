@@ -103,3 +103,38 @@ def preview_sheet(
         }
     finally:
         wb.close()
+
+
+def read_table_rows(
+    path: Path,
+    sheet_name: str,
+    header_row: int = 1,
+) -> tuple[list[str], list[dict[str, Any]]]:
+    if header_row < 1:
+        raise ValueError("header_row must be >= 1.")
+
+    try:
+        wb = load_workbook(path, read_only=True, data_only=True)
+    except Exception as exc:
+        raise InvalidWorkbookError("Invalid or corrupted .xlsx workbook.") from exc
+
+    try:
+        if sheet_name not in wb.sheetnames:
+            raise KeyError(f"Source Table '{sheet_name}' not found.")
+
+        ws = wb[sheet_name]
+        headers: list[str] = []
+        rows: list[dict[str, Any]] = []
+
+        for row_number, row in enumerate(ws.iter_rows(values_only=True), start=1):
+            if row_number == header_row:
+                headers = _extract_headers(row)
+            elif row_number > header_row and not _is_blank_row(row):
+                values: dict[str, Any] = {}
+                for idx, header in enumerate(headers):
+                    values[header] = row[idx] if idx < len(row) else None
+                rows.append({"row_number": row_number, "values": values})
+
+        return headers, rows
+    finally:
+        wb.close()

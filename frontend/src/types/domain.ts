@@ -58,3 +58,60 @@ export interface SelectedSourceTable {
   headers: string[];
   total_rows: number;
 }
+
+export type CasingMode = 'none' | 'upper' | 'lower';
+
+export interface FieldMappingRule {
+  target_path: string;
+  source_columns: string[];
+  separator: string;
+  constant_value: string | number | boolean | null;
+  use_constant: boolean;
+  trim: boolean;
+  casing: CasingMode;
+  date_format: string | null;
+  default_value: string | number | boolean | null;
+}
+
+export interface TransformError {
+  table_id: string;
+  upload_id: string;
+  sheet: string;
+  row_number: number;
+  target_path: string;
+  message: string;
+  raw_value: unknown;
+}
+
+export interface FieldErrorSummary {
+  count: number;
+  sample_raw_value: unknown;
+  sample_message: string;
+}
+
+export interface TableTransformInput {
+  upload_id: string;
+  sheet: string;
+  header_row: number;
+  mappings: FieldMappingRule[];
+}
+
+export interface TransformPreviewRequest {
+  schema_id?: string;
+  fields?: TargetField[];
+  tables: TableTransformInput[];
+  page?: number;
+  page_size?: number;
+  only_errors?: boolean;
+}
+
+export interface TransformPreviewResponse {
+  records: Record<string, unknown>[];
+  total_rows: number;
+  valid_rows: number;
+  invalid_rows: number;
+  page: number;
+  page_size: number;
+  errors: TransformError[];
+  field_error_summary: Record<string, FieldErrorSummary>;
+}

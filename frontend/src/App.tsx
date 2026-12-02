@@ -1,9 +1,11 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { apiClient } from './api/client';
 import { HeaderShell } from './components/HeaderShell';
+import { MapFieldsStep } from './components/MapFieldsStep';
 import { TargetSchemaStep } from './components/TargetSchemaStep';
 import { UploadTablesStep } from './components/UploadTablesStep';
 import type {
+  FieldMappingRule,
   SelectedSourceTable,
   TargetSchema,
   ThemeMode,
@@ -26,6 +28,12 @@ export default function App() {
   const [loadingSchemas, setLoadingSchemas] = useState(true);
   const [uploadedFiles, setUploadedFiles] = useState<UploadedSourceFile[]>([]);
   const [selectedTables, setSelectedTables] = useState<SelectedSourceTable[]>([]);
+  const [tableMappings, setTableMappings] = useState<Record<string, FieldMappingRule[]>>({});
+
+  const selectedSchema = useMemo(
+    () => schemas.find((s) => s.id === selectedSchemaId) ?? null,
+    [schemas, selectedSchemaId],
+  );
 
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme);
@@ -99,7 +107,17 @@ export default function App() {
         />
       )}
 
-      {activeStep > 2 && (
+      {activeStep === 3 && (
+        <MapFieldsStep
+          schema={selectedSchema}
+          selectedTables={selectedTables}
+          tableMappings={tableMappings}
+          onTableMappingsChange={setTableMappings}
+          onGoToStep={setActiveStep}
+        />
+      )}
+
+      {activeStep === 4 && (
         <main className="flex flex-1 items-center justify-center p-8">
           <div
             className="max-w-md rounded-md border p-6 text-center"
@@ -109,21 +127,21 @@ export default function App() {
             }}
           >
             <h2 className="text-base font-semibold" style={{ color: 'var(--ms-fg)' }}>
-              Step {activeStep} — Not Available Yet
+              Step 4 — Not Available Yet
             </h2>
             <p className="mt-2 text-xs leading-relaxed" style={{ color: 'var(--ms-fg-muted)' }}>
-              Your Target Schema and Source Tables are ready. Field Mapping and Preview &amp; Export will be enabled in upcoming releases.
+              Your Field Mappings are ready. Full Preview &amp; Export will be enabled in the next release.
             </p>
             <button
               type="button"
-              onClick={() => setActiveStep(2)}
+              onClick={() => setActiveStep(3)}
               className="mt-4 rounded px-3 py-1.5 text-xs font-semibold cursor-pointer"
               style={{
                 backgroundColor: 'var(--ms-primary)',
                 color: 'var(--ms-primary-fg)',
               }}
             >
-              Back to Upload &amp; Tables
+              Back to Map Fields
             </button>
           </div>
         </main>

@@ -3,6 +3,8 @@ import type {
   TargetField,
   TargetSchema,
   TargetSchemaWrite,
+  TransformPreviewRequest,
+  TransformPreviewResponse,
   UploadedSourceFile,
 } from '../types/domain';
 
@@ -75,5 +77,11 @@ export const apiClient = {
     return request<SheetPreview>(
       `/api/uploads/${encodeURIComponent(uploadId)}/sheets/${encodeURIComponent(sheet)}/preview?header_row=${headerRow}`,
     );
+  },
+  previewTransform(payload: TransformPreviewRequest): Promise<TransformPreviewResponse> {
+    return request<TransformPreviewResponse>('/api/transform/preview', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
   },
 };
