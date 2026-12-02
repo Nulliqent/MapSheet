@@ -1,0 +1,44 @@
+{
+  "name": "MapSheet",
+  "mode": "operate",
+  "themes": {
+    "light": {
+      "name": "Cartographic Survey Sheet",
+      "shellBg": "#0f292e",
+      "ground": "#f7f9f8",
+      "surface": "#ffffff",
+      "surfaceSubtle": "#eef3f1",
+      "border": "#dce4e1",
+      "fg": "#112224",
+      "fgMuted": "#4a6063",
+      "primary": "#0d7a6f",
+      "primaryFg": "#ffffff",
+      "success": "#0e7a4b",
+      "warning": "#b45309",
+      "danger": "#c81e1e"
+    },
+    "dark": {
+      "name": "Dark-Room Data Bench",
+      "shellBg": "#0a0e14",
+      "ground": "#0d1117",
+      "surface": "#161b22",
+      "surfaceSubtle": "#1c222b",
+      "border": "#262c36",
+      "fg": "#e6edf3",
+      "fgMuted": "#919ca8",
+      "primary": "#38bdf8",
+      "primaryFg": "#082032",
+      "success": "#34d399",
+      "warning": "#fbbf24",
+      "danger": "#f87171"
+    }
+  },
+  "typography": {
+    "sans": "Inter, -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif",
+    "mono": "JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, monospace",
+    "tabularNums": true
+  },
+  "motion": {
+    "transitionMs": 150
+  }
+}

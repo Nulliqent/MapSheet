@@ -29,6 +29,7 @@
   --ms-warning-soft: #fef3c7;
   --ms-danger: #c81e1e;
   --ms-danger-soft: #fde8e8;
+  --ms-on-status: #ffffff;
 
   --ms-focus-ring: #0d7a6f;
   --ms-selection-bg: #ccebe5;
@@ -63,6 +64,7 @@
   --ms-warning-soft: #2e240e;
   --ms-danger: #f87171;
   --ms-danger-soft: #311619;
+  --ms-on-status: #082032;
 
   --ms-focus-ring: #38bdf8;
   --ms-selection-bg: #1b435a;

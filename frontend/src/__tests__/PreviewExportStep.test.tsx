@@ -1,0 +1,293 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import App from '../App';
+import { apiClient } from '../api/client';
+import type {
+  SheetPreview,
+  TargetSchema,
+  TransformPreviewResponse,
+  UploadedSourceFile,
+} from '../types/domain';
+
+vi.mock('../api/client', () => ({
+  apiClient: {
+    listSchemas: vi.fn(),
+    createSchema: vi.fn(),
+    updateSchema: vi.fn(),
+    deleteSchema: vi.fn(),
+    inferSchema: vi.fn(),
+    uploadSourceFile: vi.fn(),
+    deleteSourceFile: vi.fn(),
+    previewSheet: vi.fn(),
+    previewTransform: vi.fn(),
+    exportTransform: vi.fn(),
+  },
+}));
+
+const mockedApi = vi.mocked(apiClient);
+
+const SCHEMA: TargetSchema = {
+  id: 'schema-1',
+  name: 'Unified Orders',
+  fields: [
+    { path: 'order.id', type: 'string', required: true, default: null },
+    { path: 'order.amount', type: 'number', required: true, default: null },
+    { path: 'order.currency', type: 'string', required: false, default: 'USD' },
+  ],
+  created_at: '2026-12-02T00:00:00Z',
+  updated_at: '2026-12-02T00:00:00Z',
+};
+
+const FILE_A: UploadedSourceFile = {
+  upload_id: 'upload-a',
+  filename: 'orders_us.xlsx',
+  sheets: [{ name: 'US', row_count: 3 }],
+};
+
+const PREVIEW_US: SheetPreview = {
+  upload_id: 'upload-a',
+  sheet: 'US',
+  header_row: 1,
+  headers: ['OrderID', 'Total', 'Curr'],
+  raw_rows: [
+    { row_number: 1, cells: ['OrderID', 'Total', 'Curr'] },
+    { row_number: 2, cells: ['US-1', '100', 'USD'] },
+  ],
+  total_rows: 3,
+};
+
+const PAGE_1_RESPONSE: TransformPreviewResponse = {
+  records: [
+    { order: { id: 'US-1', amount: 100, currency: 'USD' } },
+    { order: { id: 'US-2', amount: null, currency: 'USD' } },
+  ],
+  row_meta: [
+    {
+      table_id: 'upload-a::US',
+      upload_id: 'upload-a',
+      source_file: 'orders_us.xlsx',
+      sheet: 'US',
+      row_number: 2,
+      is_valid: true,
+      errors: [],
+    },
+    {
+      table_id: 'upload-a::US',
+      upload_id: 'upload-a',
+      source_file: 'orders_us.xlsx',
+      sheet: 'US',
+      row_number: 3,
+      is_valid: false,
+      errors: [
+        {
+          table_id: 'upload-a::US',
+          upload_id: 'upload-a',
+          source_file: 'orders_us.xlsx',
+          sheet: 'US',
+          row_number: 3,
+          target_path: 'order.amount',
+          message: "Could not coerce 'N/A' to number.",
+          raw_value: 'N/A',
+        },
+      ],
+    },
+  ],
+  total_rows: 3,
+  valid_rows: 2,
+  invalid_rows: 1,
+  filtered_total: 3,
+  page: 1,
+  page_size: 2,
+  errors: [
+    {
+      table_id: 'upload-a::US',
+      upload_id: 'upload-a',
+      source_file: 'orders_us.xlsx',
+      sheet: 'US',
+      row_number: 3,
+      target_path: 'order.amount',
+      message: "Could not coerce 'N/A' to number.",
+      raw_value: 'N/A',
+    },
+  ],
+  field_error_summary: {
+    'order.amount': {
+      count: 1,
+      sample_raw_value: 'N/A',
+      sample_message: "Could not coerce 'N/A' to number.",
+    },
+  },
+};
+
+const PAGE_2_RESPONSE: TransformPreviewResponse = {
+  records: [{ order: { id: 'US-3', amount: 250, currency: 'EUR' } }],
+  row_meta: [
+    {
+      table_id: 'upload-a::US',
+      upload_id: 'upload-a',
+      source_file: 'orders_us.xlsx',
+      sheet: 'US',
+      row_number: 4,
+      is_valid: true,
+      errors: [],
+    },
+  ],
+  total_rows: 3,
+  valid_rows: 2,
+  invalid_rows: 1,
+  filtered_total: 3,
+  page: 2,
+  page_size: 2,
+  errors: PAGE_1_RESPONSE.errors,
+  field_error_summary: PAGE_1_RESPONSE.field_error_summary,
+};
+
+const ONLY_ERRORS_RESPONSE: TransformPreviewResponse = {
+  records: [{ order: { id: 'US-2', amount: null, currency: 'USD' } }],
+  row_meta: [PAGE_1_RESPONSE.row_meta![1]],
+  total_rows: 3,
+  valid_rows: 2,
+  invalid_rows: 1,
+  filtered_total: 1,
+  page: 1,
+  page_size: 25,
+  errors: PAGE_1_RESPONSE.errors,
+  field_error_summary: PAGE_1_RESPONSE.field_error_summary,
+};
+
+describe('Step 4: Preview & Export', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    localStorage.clear();
+    mockedApi.listSchemas.mockResolvedValue([SCHEMA]);
+    mockedApi.uploadSourceFile.mockResolvedValue(FILE_A);
+    mockedApi.previewSheet.mockResolvedValue(PREVIEW_US);
+    mockedApi.previewTransform.mockImplementation(async (req) => {
+      if (req.only_errors) return ONLY_ERRORS_RESPONSE;
+      if (req.page === 2) return PAGE_2_RESPONSE;
+      return PAGE_1_RESPONSE;
+    });
+    mockedApi.exportTransform.mockImplementation(async (req) => {
+      const data =
+        req.mode === 'skip_invalid'
+          ? [{ order: { id: 'US-1', amount: 100, currency: 'USD' } }]
+          : PAGE_1_RESPONSE.records;
+      return {
+        jsonText: req.pretty ? JSON.stringify(data, null, 2) : JSON.stringify(data),
+        totalRecords: data.length,
+        skippedRows: req.mode === 'skip_invalid' ? 1 : 0,
+      };
+    });
+  });
+
+  async function navigateToStep4(user: ReturnType<typeof userEvent.setup>) {
+    render(<App />);
+    await screen.findByDisplayValue('Unified Orders');
+
+    await user.click(screen.getByRole('button', { name: /2\. upload & tables/i }));
+    const fileInput = screen.getByLabelText(/upload \.xlsx source files/i);
+    const f1 = new File(['xlsx'], 'orders_us.xlsx', {
+      type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    });
+    await user.upload(fileInput, f1);
+    await screen.findByText('orders_us.xlsx');
+
+    await user.click(screen.getByRole('button', { name: /4\. preview & export/i }));
+  }
+
+  it('renders summary metrics, paginated Output Records with inline error highlights, and invalid-row filter', async () => {
+    const user = userEvent.setup();
+    await navigateToStep4(user);
+
+    // Wait for page 1 data to render
+    await screen.findByText('US-1');
+    expect(screen.getByText('US-2')).toBeInTheDocument();
+
+    // Summary counts
+    const summaryBar = screen.getByRole('region', { name: /validation summary/i });
+    expect(within(summaryBar).getByText(/3/)).toBeInTheDocument();
+    expect(within(summaryBar).getByText(/2 valid/i)).toBeInTheDocument();
+    expect(within(summaryBar).getByText(/1 invalid/i)).toBeInTheDocument();
+
+    // Inline crimson error highlight & tooltip on the invalid cell
+    const errorCell = screen.getByTestId('invalid-cell-1-order.amount');
+    expect(errorCell).toHaveAttribute('title', "Could not coerce 'N/A' to number.");
+
+    // Pagination: click Next page -> loads page 2 (US-3)
+    const nextBtn = screen.getByRole('button', { name: /next page/i });
+    await user.click(nextBtn);
+    await screen.findByText('US-3');
+    expect(mockedApi.previewTransform).toHaveBeenCalledWith(
+      expect.objectContaining({ page: 2, only_errors: false }),
+    );
+
+    // Filter toggle: Invalid rows only -> refetches with only_errors: true
+    await user.click(screen.getByRole('button', { name: /invalid rows only/i }));
+    await waitFor(() => {
+      expect(mockedApi.previewTransform).toHaveBeenCalledWith(
+        expect.objectContaining({ page: 1, only_errors: true }),
+      );
+    });
+    expect(screen.getByText('US-2')).toBeInTheDocument();
+    expect(screen.queryByText('US-1')).not.toBeInTheDocument();
+  });
+
+  it('toggles Pretty/Minified JSON preview, switches export mode, downloads .json, and copies to clipboard', async () => {
+    const createObjectURL = vi.fn(() => 'blob:mock-json-url');
+    const revokeObjectURL = vi.fn();
+    vi.stubGlobal('URL', {
+      ...URL,
+      createObjectURL,
+      revokeObjectURL,
+    });
+    const clickSpy = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+
+    const user = userEvent.setup();
+    const writeText = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue(undefined);
+    await navigateToStep4(user);
+    await screen.findByText('US-1');
+
+    // JSON preview starts Pretty-formatted (multi-line)
+    const jsonPreview = screen.getByTestId('json-preview-code');
+    expect(jsonPreview.textContent).toContain('\n  {');
+
+    // Toggle to Minified -> single-line compact JSON (includes both US-1 and US-2 in fallback mode)
+    await user.click(screen.getByRole('button', { name: /^minified$/i }));
+    expect(jsonPreview.textContent).not.toContain('\n');
+    expect(jsonPreview.textContent).toContain('"US-1"');
+    expect(jsonPreview.textContent).toContain('"US-2"');
+
+    // Switch export mode to Skip invalid rows -> live JSON preview immediately excludes invalid US-2
+    await user.click(screen.getByRole('button', { name: /skip invalid rows/i }));
+    expect(jsonPreview.textContent).toContain('"US-1"');
+    expect(jsonPreview.textContent).not.toContain('"US-2"');
+
+    // Download .json triggers exportTransform with mode=skip_invalid, pretty=false
+    await user.click(screen.getByRole('button', { name: /download \.json/i }));
+    await waitFor(() => {
+      expect(mockedApi.exportTransform).toHaveBeenCalledWith(
+        expect.objectContaining({
+          schema_id: 'schema-1',
+          mode: 'skip_invalid',
+          pretty: false,
+        }),
+      );
+    });
+    expect(createObjectURL).toHaveBeenCalledTimes(1);
+    expect(clickSpy).toHaveBeenCalledTimes(1);
+    expect(revokeObjectURL).toHaveBeenCalledWith('blob:mock-json-url');
+
+    // Switch back to Pretty and Copy to Clipboard -> shows Copied! confirmation
+    await user.click(screen.getByRole('button', { name: /^pretty$/i }));
+    await user.click(screen.getByRole('button', { name: /copy to clipboard/i }));
+    await waitFor(() => {
+      expect(writeText).toHaveBeenCalledWith(
+        JSON.stringify([{ order: { id: 'US-1', amount: 100, currency: 'USD' } }], null, 2),
+      );
+    });
+    expect(await screen.findByText(/copied!/i)).toBeInTheDocument();
+
+    clickSpy.mockRestore();
+  });
+});
