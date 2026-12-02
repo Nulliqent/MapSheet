@@ -1,4 +1,7 @@
 import type {
+  MappingProfile,
+  MappingProfileWrite,
+  ProfileMatchResult,
   SheetPreview,
   TargetField,
   TargetSchema,
@@ -82,6 +85,36 @@ export const apiClient = {
     return request<TransformPreviewResponse>('/api/transform/preview', {
       method: 'POST',
       body: JSON.stringify(payload),
+    });
+  },
+  listProfiles(schemaId?: string): Promise<MappingProfile[]> {
+    const qs = schemaId ? `?schema_id=${encodeURIComponent(schemaId)}` : '';
+    return request<MappingProfile[]>(`/api/profiles${qs}`);
+  },
+  getProfile(id: string): Promise<MappingProfile> {
+    return request<MappingProfile>(`/api/profiles/${encodeURIComponent(id)}`);
+  },
+  createProfile(payload: MappingProfileWrite): Promise<MappingProfile> {
+    return request<MappingProfile>('/api/profiles', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+  updateProfile(id: string, payload: MappingProfileWrite): Promise<MappingProfile> {
+    return request<MappingProfile>(`/api/profiles/${encodeURIComponent(id)}`, {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    });
+  },
+  deleteProfile(id: string): Promise<void> {
+    return request<void>(`/api/profiles/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+    });
+  },
+  matchProfiles(schemaId: string, sourceHeaders: string[]): Promise<ProfileMatchResult[]> {
+    return request<ProfileMatchResult[]>('/api/profiles/match', {
+      method: 'POST',
+      body: JSON.stringify({ schema_id: schemaId, source_headers: sourceHeaders }),
     });
   },
 };

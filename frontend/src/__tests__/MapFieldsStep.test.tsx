@@ -21,6 +21,12 @@ vi.mock('../api/client', () => ({
     deleteSourceFile: vi.fn(),
     previewSheet: vi.fn(),
     previewTransform: vi.fn(),
+    listProfiles: vi.fn(),
+    getProfile: vi.fn(),
+    createProfile: vi.fn(),
+    updateProfile: vi.fn(),
+    deleteProfile: vi.fn(),
+    matchProfiles: vi.fn(),
   },
 }));
 
@@ -99,6 +105,7 @@ describe('Step 3: Map Fields (Inline Transform Pipeline)', () => {
       .mockResolvedValueOnce(PREVIEW_CATALOG)
       .mockResolvedValueOnce(PREVIEW_DISCONTINUED);
     mockedApi.previewTransform.mockResolvedValue(EMPTY_PREVIEW_RESPONSE);
+    mockedApi.matchProfiles.mockResolvedValue([]);
   });
 
   async function setupAndNavigateToStep3(user: ReturnType<typeof userEvent.setup>) {
