@@ -220,4 +220,182 @@ describe('Step 2: Upload & Tables', () => {
     expect(screen.queryByText('vendor_a.xlsx')).not.toBeInTheDocument();
     expect(screen.getByText(/Drop \.xlsx Source Files here/i)).toBeInTheDocument();
   });
+
+  it('paginates raw Source Table rows beyond the first page and resets to page 1 when header row changes', async () => {
+    const page1Rows = [
+      { row_number: 1, cells: ['SKU', 'Product Name'] },
+      ...Array.from({ length: 49 }, (_, idx) => ({
+        row_number: idx + 2,
+        cells: [`SKU-${idx + 1}`, `Item ${idx + 1}`],
+      })),
+    ];
+    const page2Rows = Array.from({ length: 25 }, (_, idx) => ({
+      row_number: idx + 51,
+      cells: [`SKU-${idx + 50}`, `Item ${idx + 50}`],
+    }));
+
+    const previewPage1: SheetPreview = {
+      upload_id: 'upload-a',
+      sheet: 'Catalog',
+      header_row: 1,
+      headers: ['SKU', 'Product Name'],
+      raw_rows: page1Rows,
+      total_rows: 74,
+      total_sheet_rows: 75,
+      page: 1,
+      page_size: 50,
+      merged_regions: [],
+    };
+    const previewPage2: SheetPreview = {
+      ...previewPage1,
+      raw_rows: page2Rows,
+      page: 2,
+    };
+    const previewHeaderRow3Page1: SheetPreview = {
+      ...previewPage1,
+      header_row: 3,
+      headers: ['SKU-2', 'Item 2'],
+      total_rows: 72,
+      page: 1,
+    };
+
+    mockedApi.uploadSourceFile.mockResolvedValueOnce(FILE_A);
+    mockedApi.previewSheet
+      .mockResolvedValueOnce(previewPage1)
+      .mockResolvedValueOnce(previewPage2)
+      .mockResolvedValueOnce(previewHeaderRow3Page1);
+
+    const user = userEvent.setup();
+    await goToStep2(user);
+
+    const fileInput = screen.getByLabelText(/upload \.xlsx source files/i);
+    const f1 = new File(['xlsx-a'], 'vendor_a.xlsx', {
+      type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    });
+    await user.upload(fileInput, f1);
+
+    expect(await screen.findByText(/Rows 1–50 of 75/)).toBeInTheDocument();
+    expect(screen.getByText(/Page 1 \/ 2/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^prev$/i })).toBeDisabled();
+    const nextBtn = screen.getByRole('button', { name: /^next$/i });
+    expect(nextBtn).toBeEnabled();
+
+    // Navigate to page 2 (rows beyond the first 50)
+    await user.click(nextBtn);
+
+    await waitFor(() => {
+      expect(mockedApi.previewSheet).toHaveBeenCalledWith('upload-a', 'Catalog', 1, 2, 50);
+    });
+    expect(await screen.findByText(/Rows 51–75 of 75/)).toBeInTheDocument();
+    expect(screen.getByText(/Page 2 \/ 2/)).toBeInTheDocument();
+    expect(screen.getByText('SKU-50')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^next$/i })).toBeDisabled();
+    expect(screen.getByRole('button', { name: /^prev$/i })).toBeEnabled();
+
+    // Changing header_row while on page 2 resets back to page 1
+    const headerInput = screen.getByLabelText(/header row/i);
+    await user.clear(headerInput);
+    await user.type(headerInput, '3');
+
+    await waitFor(() => {
+      expect(mockedApi.previewSheet).toHaveBeenLastCalledWith('upload-a', 'Catalog', 3);
+    });
+    expect(await screen.findByText(/Page 1 \/ 2/)).toBeInTheDocument();
+    expect(screen.getByText(/Rows 1–50 of 75/)).toBeInTheDocument();
+  });
+
+  it('badges merged anchor cells (V/H), highlights unconfirmed merges in amber without silently filling, and re-evaluates on header row change', async () => {
+    const rawRows = [
+      { row_number: 1, cells: ['Q4 Catalog', null, null] },
+      { row_number: 2, cells: [null, null, null] },
+      { row_number: 3, cells: ['Region', 'SKU', 'Price'] },
+      { row_number: 4, cells: ['EMEA', 'PRD-1', 10] },
+      { row_number: 5, cells: [null, 'PRD-2', 20] },
+      { row_number: 6, cells: ['--- APAC ---', null, null] },
+    ];
+    const verticalMerge = {
+      id: 'A4:A5',
+      min_row: 4,
+      max_row: 5,
+      min_col: 1,
+      max_col: 1,
+      direction: 'vertical' as const,
+      anchor_value: 'EMEA',
+      column_header: 'Region',
+    };
+    const horizontalMerge = {
+      id: 'A6:C6',
+      min_row: 6,
+      max_row: 6,
+      min_col: 1,
+      max_col: 3,
+      direction: 'horizontal' as const,
+      anchor_value: '--- APAC ---',
+      column_header: 'Region',
+    };
+
+    const previewHeader3: SheetPreview = {
+      upload_id: 'upload-a',
+      sheet: 'Catalog',
+      header_row: 3,
+      headers: ['Region', 'SKU', 'Price'],
+      raw_rows: rawRows,
+      total_rows: 3,
+      total_sheet_rows: 6,
+      page: 1,
+      page_size: 50,
+      merged_regions: [verticalMerge, horizontalMerge],
+    };
+    const previewHeader5: SheetPreview = {
+      ...previewHeader3,
+      header_row: 5,
+      headers: ['Column 1', 'PRD-2', '20'],
+      total_rows: 1,
+      merged_regions: [horizontalMerge],
+    };
+
+    mockedApi.uploadSourceFile.mockResolvedValueOnce(FILE_A);
+    mockedApi.previewSheet
+      .mockResolvedValueOnce(previewHeader3)
+      .mockResolvedValueOnce(previewHeader5);
+
+    const user = userEvent.setup();
+    await goToStep2(user);
+
+    const fileInput = screen.getByLabelText(/upload \.xlsx source files/i);
+    const f1 = new File(['xlsx-a'], 'vendor_a.xlsx', {
+      type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    });
+    await user.upload(fileInput, f1);
+
+    // Anchor cell of vertical merge A4:A5 displays EMEA with V badge in amber
+    const verticalAnchorCell = await screen.findByTitle(/EMEA · Merged A4:A5 \(unconfirmed\)/);
+    expect(within(verticalAnchorCell).getByText('EMEA')).toBeInTheDocument();
+    expect(within(verticalAnchorCell).getByText('V')).toBeInTheDocument();
+    expect(verticalAnchorCell).toHaveStyle({ backgroundColor: 'var(--ms-warning-soft)' });
+
+    // Non-anchor cell of vertical merge A4:A5 is highlighted in amber and NOT silently filled
+    const verticalFollowerCell = screen.getByTitle(/\(empty\) · Merged A4:A5 \(unconfirmed\)/);
+    expect(within(verticalFollowerCell).getByText('—')).toBeInTheDocument();
+    expect(within(verticalFollowerCell).queryByText('EMEA')).not.toBeInTheDocument();
+    expect(within(verticalFollowerCell).queryByText('V')).not.toBeInTheDocument();
+    expect(verticalFollowerCell).toHaveStyle({ backgroundColor: 'var(--ms-warning-soft)' });
+
+    // Anchor cell of horizontal merge A6:C6 displays H badge in amber
+    const horizontalAnchorCell = screen.getByTitle(/--- APAC --- · Merged A6:C6 \(unconfirmed\)/);
+    expect(within(horizontalAnchorCell).getByText('--- APAC ---')).toBeInTheDocument();
+    expect(within(horizontalAnchorCell).getByText('H')).toBeInTheDocument();
+    expect(horizontalAnchorCell).toHaveStyle({ backgroundColor: 'var(--ms-warning-soft)' });
+
+    // Changing header_row to 5 re-fetches preview and drops A4:A5 while keeping A6:C6
+    await user.click(screen.getByRole('button', { name: /select row 5 as header/i }));
+
+    await waitFor(() => {
+      expect(mockedApi.previewSheet).toHaveBeenLastCalledWith('upload-a', 'Catalog', 5);
+    });
+    await waitFor(() => {
+      expect(screen.queryByTitle(/Merged A4:A5/)).not.toBeInTheDocument();
+    });
+    expect(screen.getByTitle(/--- APAC --- · Merged A6:C6 \(unconfirmed\)/)).toBeInTheDocument();
+  });
 });
