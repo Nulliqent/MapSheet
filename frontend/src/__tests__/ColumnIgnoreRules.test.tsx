@@ -148,8 +148,8 @@ describe('Column garbage-value Row Ignore Rules via cell-click popover (#14)', (
     // Click row 2 Status cell ("  Subtotal ")
     const row2Cell = await screen.findByText('SKU-1');
     const row2 = row2Cell.closest('tr')!;
-    const statusCell = within(row2).getAllByRole('cell')[1];
-    await user.click(statusCell);
+    const statusButton = within(within(row2).getAllByRole('cell')[1]).getByRole('button');
+    await user.click(statusButton);
 
     const dialog = screen.getByRole('dialog', { name: 'Cell cleanup actions' });
     expect(dialog).toHaveClass('fixed');
@@ -163,7 +163,7 @@ describe('Column garbage-value Row Ignore Rules via cell-click popover (#14)', (
     expect(screen.queryByRole('dialog', { name: 'Cell cleanup actions' })).not.toBeInTheDocument();
 
     // Re-open and dismiss on outside click
-    await user.click(statusCell);
+    await user.click(statusButton);
     expect(screen.getByRole('dialog', { name: 'Cell cleanup actions' })).toBeInTheDocument();
     await user.click(screen.getByText('Source Files (1)'));
     expect(screen.queryByRole('dialog', { name: 'Cell cleanup actions' })).not.toBeInTheDocument();
@@ -175,7 +175,7 @@ describe('Column garbage-value Row Ignore Rules via cell-click popover (#14)', (
 
     // 1. Add Status = "Subtotal" (ignores rows 2 & 3)
     const row2 = (await screen.findByText('SKU-1')).closest('tr')!;
-    await user.click(within(row2).getAllByRole('cell')[1]);
+    await user.click(within(within(row2).getAllByRole('cell')[1]).getByRole('button'));
     await user.click(screen.getByRole('button', { name: /Ignore matching rows/i }));
 
     expect(screen.getByText('Status = "Subtotal"')).toBeInTheDocument();
@@ -184,7 +184,7 @@ describe('Column garbage-value Row Ignore Rules via cell-click popover (#14)', (
 
     // 2. Add second value on same column: Status = "Draft" (ignores row 4 -> total 3)
     const row4 = screen.getByText('SKU-3').closest('tr')!;
-    await user.click(within(row4).getAllByRole('cell')[1]);
+    await user.click(within(within(row4).getAllByRole('cell')[1]).getByRole('button'));
     const draftDialog = screen.getByRole('dialog', { name: 'Cell cleanup actions' });
     expect(within(draftDialog).getByText('"Draft"')).toBeInTheDocument();
     expect(within(draftDialog).getByText('1r')).toBeInTheDocument();
@@ -196,7 +196,7 @@ describe('Column garbage-value Row Ignore Rules via cell-click popover (#14)', (
     // 3. Click empty SKU cell on row 5 -> shows (empty) and 1r; adding ignores row 5 -> total 4
     const row5 = screen.getByText('missing sku').closest('tr')!;
     const emptySkuCell = within(row5).getAllByRole('cell')[2];
-    await user.click(emptySkuCell);
+    await user.click(within(emptySkuCell).getByRole('button'));
 
     const emptyDialog = screen.getByRole('dialog', { name: 'Cell cleanup actions' });
     expect(within(emptyDialog).getByText(/Row 5 · SKU/i)).toBeInTheDocument();
@@ -283,7 +283,7 @@ describe('Column garbage-value Row Ignore Rules via cell-click popover (#14)', (
     const row3 = (await screen.findByText('SKU-2')).closest('tr')!;
     const row3StatusCell = within(row3).getAllByRole('cell')[1];
     expect(row3StatusCell).toHaveTextContent('Discontinued');
-    await user.click(row3StatusCell);
+    await user.click(within(row3StatusCell).getByRole('button'));
 
     const dialog = screen.getByRole('dialog', { name: 'Cell cleanup actions' });
     expect(within(dialog).getByText('"Discontinued"')).toBeInTheDocument();

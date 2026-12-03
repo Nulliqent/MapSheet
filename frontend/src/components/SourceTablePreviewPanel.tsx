@@ -6,7 +6,6 @@ import type {
   MergeFillRules,
   ProfileMatchResult,
   RowIgnoreRules,
-  SelectedSourceTable,
   SheetPreview,
 } from '../types/domain';
 import { columnLetter } from '../utils/tableCleanup';
@@ -18,35 +17,36 @@ import { SourceTablePanelHeader } from './SourceTablePanelHeader';
 import { Step2IgnoredRowsTable } from './Step2IgnoredRowsTable';
 import { TablePaginationBar } from './TablePaginationBar';
 
-interface SourceTablePreviewPanelProps {
+export interface SheetPreviewSlice {
   focused: FocusedSheet;
-  focusedTable: SelectedSourceTable | null;
+  hasFocusedTable: boolean;
   preview: SheetPreview | null;
-  headerRowInput: string;
-  activeTab: 'grid' | 'ignored';
-  showIgnoredInline: boolean;
   loadingPreview: boolean;
-  mergedRegions: MergedRegion[];
-  currentMergeRules: MergeFillRules;
-  currentIgnoreRules: RowIgnoreRules;
-  matchedProfile: ProfileMatchResult | null;
-  ignoredRowsOnPage: EvaluatedRow[];
-  visibleGridRows: EvaluatedRow[];
-  maxColumns: number;
-  cellPopover: CellPopoverState | null;
-  page: number;
-  totalPages: number;
-  pageStartRow: number;
-  pageEndRow: number;
-  totalSheetRows: number;
+  activeTab: 'grid' | 'ignored';
+  headerRowInput: string;
   onActiveTabChange: (tab: 'grid' | 'ignored') => void;
   onHeaderRowInputChange: (val: string) => void;
   onHeaderRowChange: (row: number) => void;
+}
+
+export interface CleanupControlsSlice {
+  mergedRegions: MergedRegion[];
+  mergeRules: MergeFillRules;
+  ignoreRules: RowIgnoreRules;
+  matchedProfile: ProfileMatchResult | null;
+  showIgnoredInline: boolean;
   onMergeRulesChange: (rules: MergeFillRules) => void;
   onConfirmSuggestedMerges: () => void;
   onManualRangesChange: (value: string) => void;
   onToggleColumnRule: (rule: ColumnGarbageRule) => void;
   onToggleShowIgnoredInline: () => void;
+}
+
+export interface GridDisplaySlice {
+  visibleRows: EvaluatedRow[];
+  ignoredRowsOnPage: EvaluatedRow[];
+  maxColumns: number;
+  cellPopover: CellPopoverState | null;
   onToggleManualRow: (rowNumber: number) => void;
   onCellActivate: (
     cellEl: HTMLElement,
@@ -55,41 +55,29 @@ interface SourceTablePreviewPanelProps {
     effectiveValue: unknown,
     region: MergedRegion | null,
   ) => void;
+}
+
+export interface PreviewPaginationSlice {
+  page: number;
+  totalPages: number;
+  startRow: number;
+  endRow: number;
+  totalSheetRows: number;
   onPageChange: (nextPage: number) => void;
 }
 
+interface SourceTablePreviewPanelProps {
+  sheet: SheetPreviewSlice;
+  cleanup: CleanupControlsSlice;
+  grid: GridDisplaySlice;
+  pagination: PreviewPaginationSlice;
+}
+
 export function SourceTablePreviewPanel({
-  focused,
-  focusedTable,
-  preview,
-  headerRowInput,
-  activeTab,
-  showIgnoredInline,
-  loadingPreview,
-  mergedRegions,
-  currentMergeRules,
-  currentIgnoreRules,
-  matchedProfile,
-  ignoredRowsOnPage,
-  visibleGridRows,
-  maxColumns,
-  cellPopover,
-  page,
-  totalPages,
-  pageStartRow,
-  pageEndRow,
-  totalSheetRows,
-  onActiveTabChange,
-  onHeaderRowInputChange,
-  onHeaderRowChange,
-  onMergeRulesChange,
-  onConfirmSuggestedMerges,
-  onManualRangesChange,
-  onToggleColumnRule,
-  onToggleShowIgnoredInline,
-  onToggleManualRow,
-  onCellActivate,
-  onPageChange,
+  sheet,
+  cleanup,
+  grid,
+  pagination,
 }: SourceTablePreviewPanelProps) {
   return (
     <section
@@ -97,36 +85,36 @@ export function SourceTablePreviewPanel({
       style={{ backgroundColor: 'var(--ms-surface)', borderColor: 'var(--ms-border)' }}
     >
       <SourceTablePanelHeader
-        focused={focused}
-        totalDataRows={preview ? preview.total_rows : null}
-        activeTab={activeTab}
-        ignoredCount={ignoredRowsOnPage.length}
-        headerRowInput={headerRowInput}
-        onActiveTabChange={onActiveTabChange}
-        onHeaderRowInputChange={onHeaderRowInputChange}
-        onHeaderRowChange={onHeaderRowChange}
+        focused={sheet.focused}
+        totalDataRows={sheet.preview ? sheet.preview.total_rows : null}
+        activeTab={sheet.activeTab}
+        ignoredCount={grid.ignoredRowsOnPage.length}
+        headerRowInput={sheet.headerRowInput}
+        onActiveTabChange={sheet.onActiveTabChange}
+        onHeaderRowInputChange={sheet.onHeaderRowInputChange}
+        onHeaderRowChange={sheet.onHeaderRowChange}
       />
 
-      {focusedTable && (
+      {sheet.hasFocusedTable && (
         <MergeConfirmationBanner
-          mergedRegions={mergedRegions}
-          mergeRules={currentMergeRules}
-          onChange={onMergeRulesChange}
-          suggestedProfileName={matchedProfile?.profile.name ?? null}
-          suggestedMergeRules={matchedProfile?.profile.merge_rules ?? null}
-          onConfirmSuggested={onConfirmSuggestedMerges}
+          mergedRegions={cleanup.mergedRegions}
+          mergeRules={cleanup.mergeRules}
+          onChange={cleanup.onMergeRulesChange}
+          suggestedProfileName={cleanup.matchedProfile?.profile.name ?? null}
+          suggestedMergeRules={cleanup.matchedProfile?.profile.merge_rules ?? null}
+          onConfirmSuggested={cleanup.onConfirmSuggestedMerges}
         />
       )}
 
-      {focusedTable && (
+      {sheet.hasFocusedTable && (
         <RowIgnoreToolbar
-          manualRanges={currentIgnoreRules.manual_ranges}
-          columnRules={currentIgnoreRules.column_rules}
-          showIgnoredInline={showIgnoredInline}
-          showInlineToggle={activeTab === 'grid'}
-          onManualRangesChange={onManualRangesChange}
-          onRemoveColumnRule={onToggleColumnRule}
-          onToggleShowIgnoredInline={onToggleShowIgnoredInline}
+          manualRanges={cleanup.ignoreRules.manual_ranges}
+          columnRules={cleanup.ignoreRules.column_rules}
+          showIgnoredInline={cleanup.showIgnoredInline}
+          showInlineToggle={sheet.activeTab === 'grid'}
+          onManualRangesChange={cleanup.onManualRangesChange}
+          onRemoveColumnRule={cleanup.onToggleColumnRule}
+          onToggleShowIgnoredInline={cleanup.onToggleShowIgnoredInline}
         />
       )}
 
@@ -135,17 +123,20 @@ export function SourceTablePreviewPanel({
         style={{ backgroundColor: 'var(--ms-ground)', borderColor: 'var(--ms-border)' }}
       >
         <div className="mb-1.5 flex items-center justify-between">
-          <span className="text-[11px] font-semibold uppercase tracking-wider" style={{ color: 'var(--ms-fg-muted)' }}>
-            Extracted Column Headers ({preview?.headers.length ?? 0})
+          <span
+            className="text-[11px] font-semibold uppercase tracking-wider"
+            style={{ color: 'var(--ms-fg-muted)' }}
+          >
+            Extracted Column Headers ({sheet.preview?.headers.length ?? 0})
           </span>
         </div>
         <div data-testid="extracted-headers" className="flex flex-wrap gap-1.5">
-          {loadingPreview && !preview ? (
+          {sheet.loadingPreview && !sheet.preview ? (
             <span className="text-xs" style={{ color: 'var(--ms-fg-muted)' }}>
               Loading preview…
             </span>
-          ) : preview && preview.headers.length > 0 ? (
-            preview.headers.map((header, colIdx) => (
+          ) : sheet.preview && sheet.preview.headers.length > 0 ? (
+            sheet.preview.headers.map((header, colIdx) => (
               <span
                 key={`${columnLetter(colIdx)}-${header}`}
                 className="ms-mono rounded border px-2 py-0.5 text-xs font-medium"
@@ -170,37 +161,37 @@ export function SourceTablePreviewPanel({
       </div>
 
       <div className="overflow-x-auto">
-        {activeTab === 'grid' ? (
+        {sheet.activeTab === 'grid' ? (
           <RawGridTable
-            preview={preview}
-            visibleGridRows={visibleGridRows}
-            maxColumns={maxColumns}
-            hasFocusedTable={Boolean(focusedTable)}
-            loadingPreview={loadingPreview}
-            cellPopover={cellPopover}
-            onHeaderRowChange={onHeaderRowChange}
-            onToggleManualRow={onToggleManualRow}
-            onCellActivate={onCellActivate}
+            preview={sheet.preview}
+            visibleGridRows={grid.visibleRows}
+            maxColumns={grid.maxColumns}
+            hasFocusedTable={sheet.hasFocusedTable}
+            loadingPreview={sheet.loadingPreview}
+            cellPopover={grid.cellPopover}
+            onHeaderRowChange={sheet.onHeaderRowChange}
+            onToggleManualRow={grid.onToggleManualRow}
+            onCellActivate={grid.onCellActivate}
           />
         ) : (
           <Step2IgnoredRowsTable
-            ignoredRows={ignoredRowsOnPage}
-            headers={preview?.headers ?? []}
-            onRestoreManualRow={onToggleManualRow}
-            onRemoveColumnRule={onToggleColumnRule}
+            ignoredRows={grid.ignoredRowsOnPage}
+            headers={sheet.preview?.headers ?? []}
+            onRestoreManualRow={grid.onToggleManualRow}
+            onRemoveColumnRule={cleanup.onToggleColumnRule}
           />
         )}
       </div>
 
-      {preview && totalSheetRows > PREVIEW_PAGE_SIZE && (
+      {sheet.preview && pagination.totalSheetRows > PREVIEW_PAGE_SIZE && (
         <TablePaginationBar
-          page={page}
-          totalPages={totalPages}
-          startRow={pageStartRow}
-          endRow={pageEndRow}
-          totalRows={totalSheetRows}
-          disabled={loadingPreview}
-          onPageChange={onPageChange}
+          page={pagination.page}
+          totalPages={pagination.totalPages}
+          startRow={pagination.startRow}
+          endRow={pagination.endRow}
+          totalRows={pagination.totalSheetRows}
+          disabled={sheet.loadingPreview}
+          onPageChange={pagination.onPageChange}
         />
       )}
     </section>

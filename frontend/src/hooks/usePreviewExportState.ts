@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useState } from 'react';
 import { apiClient } from '../api/client';
-import type { PreviewViewMode } from '../components/PreviewSummaryBar';
 import type {
   ExportMode,
   FieldMappingRule,
   IgnoredRowInfo,
   PreviewRowMeta,
+  PreviewViewMode,
   SelectedSourceTable,
   TableTransformInput,
   TargetSchema,

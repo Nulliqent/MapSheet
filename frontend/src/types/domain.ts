@@ -219,6 +219,8 @@ export interface ProfileMatchResult {
   new_columns: string[];
 }
 
+export type PreviewViewMode = 'all' | 'errors' | 'ignored';
+
 export type ExportMode = 'skip_invalid' | 'fallback';
 
 export interface TransformExportRequest {

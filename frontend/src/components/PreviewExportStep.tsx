@@ -2,6 +2,7 @@ import { AlertCircle, ChevronLeft, ChevronRight, EyeOff, Table2 } from 'lucide-r
 import { usePreviewExportState } from '../hooks/usePreviewExportState';
 import type {
   FieldMappingRule,
+  PreviewViewMode,
   SelectedSourceTable,
   TargetSchema,
   WorkspaceStep,
@@ -9,7 +10,6 @@ import type {
 import { JsonPreviewPane } from './JsonPreviewPane';
 import { OutputRecordsTable } from './OutputRecordsTable';
 import { PreviewSummaryBar } from './PreviewSummaryBar';
-import type { PreviewViewMode } from './PreviewSummaryBar';
 import { Step4IgnoredRowsTable } from './Step4IgnoredRowsTable';
 
 interface PreviewExportStepProps {

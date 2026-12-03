@@ -137,9 +137,6 @@ export function RawGridRow({
         return (
           <td
             key={`${row.row_number}-${colCoord}`}
-            onClick={(e) =>
-              onCellActivate(e.currentTarget, row.row_number, colIdx, cellMeta.value, cellMeta.mergeRegion)
-            }
             className={`ms-mono max-w-xs border-r last:border-r-0 p-0 text-xs transition-colors duration-150 ${
               row.ignored ? 'line-through' : ''
             }`}
@@ -155,6 +152,9 @@ export function RawGridRow({
           >
             <button
               type="button"
+              onClick={(e) =>
+                onCellActivate(e.currentTarget, row.row_number, colIdx, cellMeta.value, cellMeta.mergeRegion)
+              }
               aria-label={`Row ${row.row_number} column ${colCoord}: ${cellText || 'empty'}`}
               className="flex w-full items-center justify-between gap-1.5 min-w-0 px-2.5 py-1.5 text-left cursor-pointer"
             >

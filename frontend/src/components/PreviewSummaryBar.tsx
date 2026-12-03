@@ -8,9 +8,7 @@ import {
   Filter,
   Loader2,
 } from 'lucide-react';
-import type { ExportMode } from '../types/domain';
-
-export type PreviewViewMode = 'all' | 'errors' | 'ignored';
+import type { ExportMode, PreviewViewMode } from '../types/domain';
 
 interface PreviewSummaryBarProps {
   totalRows: number;

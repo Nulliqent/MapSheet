@@ -23,7 +23,21 @@ export function UploadTablesStep({
   onSelectedTablesChange,
 }: UploadTablesStepProps) {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
-  const state = useUploadTablesState({
+  const {
+    uploading,
+    dragging,
+    setDragging,
+    error,
+    notice,
+    focusedTable,
+    sheetPreview,
+    cleanup,
+    profileMatch,
+    handleFiles,
+    handleToggleSheet,
+    handleFocusSheet,
+    handleRemoveFile,
+  } = useUploadTablesState({
     selectedSchemaId,
     uploadedFiles,
     selectedTables,
@@ -34,14 +48,14 @@ export function UploadTablesStep({
   const handleBrowseFiles = () => fileInputRef.current?.click();
 
   const handleFileInputChange = (event: React.ChangeEvent<HTMLInputElement>) => {
-    if (event.target.files) void state.handleFiles(event.target.files);
+    if (event.target.files) void handleFiles(event.target.files);
     event.target.value = '';
   };
 
   const handleDrop = (event: React.DragEvent<HTMLDivElement>) => {
     event.preventDefault();
-    state.setDragging(false);
-    if (event.dataTransfer.files) void state.handleFiles(event.dataTransfer.files);
+    setDragging(false);
+    if (event.dataTransfer.files) void handleFiles(event.dataTransfer.files);
   };
 
   return (
@@ -59,39 +73,39 @@ export function UploadTablesStep({
       <SourceFilesRail
         uploadedFiles={uploadedFiles}
         selectedTables={selectedTables}
-        focused={state.focused}
-        uploading={state.uploading}
+        focused={sheetPreview.focused}
+        uploading={uploading}
         onBrowseFiles={handleBrowseFiles}
-        onRemoveFile={(file) => void state.handleRemoveFile(file)}
-        onToggleSheet={state.handleToggleSheet}
-        onFocusSheet={state.handleFocusSheet}
+        onRemoveFile={(file) => void handleRemoveFile(file)}
+        onToggleSheet={handleToggleSheet}
+        onFocusSheet={handleFocusSheet}
       />
 
       <main className="flex flex-1 flex-col overflow-y-auto p-6">
         <div className="mx-auto flex w-full max-w-6xl flex-1 flex-col space-y-4">
-          {state.error && (
+          {error && (
             <div
               role="alert"
               className="flex items-center gap-2 rounded border px-3 py-2 text-xs font-medium"
               style={{ backgroundColor: 'var(--ms-danger-soft)', borderColor: 'var(--ms-danger)', color: 'var(--ms-danger)' }}
             >
               <AlertCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
-              <span>{state.error}</span>
+              <span>{error}</span>
             </div>
           )}
 
-          {state.notice && (
+          {notice && (
             <div
               role="status"
               className="flex items-center gap-2 rounded border px-3 py-2 text-xs font-medium"
               style={{ backgroundColor: 'var(--ms-success-soft)', borderColor: 'var(--ms-success)', color: 'var(--ms-success)' }}
             >
               <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
-              <span>{state.notice}</span>
+              <span>{notice}</span>
             </div>
           )}
 
-          {state.profileRulesNotice && (
+          {profileMatch.profileRulesNotice && (
             <div
               role="status"
               data-testid="profile-cleanup-notice"
@@ -101,19 +115,19 @@ export function UploadTablesStep({
               <div className="flex items-center gap-2">
                 <Sparkles className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                 <span>
-                  Auto-applied {state.profileRulesNotice.ruleCount} saved column ignore rule
-                  {state.profileRulesNotice.ruleCount === 1 ? '' : 's'} from Mapping Profile &ldquo;
-                  {state.profileRulesNotice.profileName}&rdquo; (
+                  Auto-applied {profileMatch.profileRulesNotice.ruleCount} saved column ignore rule
+                  {profileMatch.profileRulesNotice.ruleCount === 1 ? '' : 's'} from Mapping Profile &ldquo;
+                  {profileMatch.profileRulesNotice.profileName}&rdquo; (
                   <span className="ms-mono font-semibold">
-                    {state.ignoredRowsOnPage.length} row
-                    {state.ignoredRowsOnPage.length === 1 ? '' : 's'} ignored
+                    {cleanup.ignoredRowsOnPage.length} row
+                    {cleanup.ignoredRowsOnPage.length === 1 ? '' : 's'} ignored
                   </span>
                   ).
                 </span>
               </div>
               <button
                 type="button"
-                onClick={() => state.setProfileRulesNotice(null)}
+                onClick={() => profileMatch.setProfileRulesNotice(null)}
                 aria-label="Dismiss profile notice"
                 className="rounded p-0.5 cursor-pointer"
               >
@@ -124,71 +138,79 @@ export function UploadTablesStep({
 
           <UploadDropzone
             compact={uploadedFiles.length > 0}
-            dragging={state.dragging}
-            uploading={state.uploading}
+            dragging={dragging}
+            uploading={uploading}
             onDragOver={(e) => {
               e.preventDefault();
-              state.setDragging(true);
+              setDragging(true);
             }}
-            onDragLeave={() => state.setDragging(false)}
+            onDragLeave={() => setDragging(false)}
             onDrop={handleDrop}
             onBrowseFiles={handleBrowseFiles}
           />
 
-          {uploadedFiles.length > 0 && state.focused && (
+          {uploadedFiles.length > 0 && sheetPreview.focused && (
             <SourceTablePreviewPanel
-              focused={state.focused}
-              focusedTable={state.focusedTable}
-              preview={state.preview}
-              headerRowInput={state.headerRowInput}
-              activeTab={state.activeTab}
-              showIgnoredInline={state.showIgnoredInline}
-              loadingPreview={state.loadingPreview}
-              mergedRegions={state.mergedRegions}
-              currentMergeRules={state.currentMergeRules}
-              currentIgnoreRules={state.currentIgnoreRules}
-              matchedProfile={state.matchedProfile}
-              ignoredRowsOnPage={state.ignoredRowsOnPage}
-              visibleGridRows={state.visibleGridRows}
-              maxColumns={state.maxColumns}
-              cellPopover={state.cellPopover}
-              page={state.page}
-              totalPages={state.totalPages}
-              pageStartRow={state.pageStartRow}
-              pageEndRow={state.pageEndRow}
-              totalSheetRows={state.totalSheetRows}
-              onActiveTabChange={state.setActiveTab}
-              onHeaderRowInputChange={state.setHeaderRowInput}
-              onHeaderRowChange={state.handleHeaderRowChange}
-              onMergeRulesChange={state.handleMergeRulesChange}
-              onConfirmSuggestedMerges={state.handleConfirmSuggestedMerges}
-              onManualRangesChange={state.handleManualRangesChange}
-              onToggleColumnRule={state.handleToggleColumnRule}
-              onToggleShowIgnoredInline={() => state.setShowIgnoredInline((prev) => !prev)}
-              onToggleManualRow={state.handleToggleManualRow}
-              onCellActivate={state.handleCellActivate}
-              onPageChange={state.handlePageChange}
+              sheet={{
+                focused: sheetPreview.focused,
+                hasFocusedTable: Boolean(focusedTable),
+                preview: sheetPreview.preview,
+                loadingPreview: sheetPreview.loadingPreview,
+                activeTab: sheetPreview.activeTab,
+                headerRowInput: sheetPreview.headerRowInput,
+                onActiveTabChange: sheetPreview.setActiveTab,
+                onHeaderRowInputChange: sheetPreview.setHeaderRowInput,
+                onHeaderRowChange: sheetPreview.handleHeaderRowChange,
+              }}
+              cleanup={{
+                mergedRegions: sheetPreview.mergedRegions,
+                mergeRules: cleanup.currentMergeRules,
+                ignoreRules: cleanup.currentIgnoreRules,
+                matchedProfile: profileMatch.matchedProfile,
+                showIgnoredInline: cleanup.showIgnoredInline,
+                onMergeRulesChange: cleanup.handleMergeRulesChange,
+                onConfirmSuggestedMerges: profileMatch.handleConfirmSuggestedMerges,
+                onManualRangesChange: cleanup.handleManualRangesChange,
+                onToggleColumnRule: cleanup.handleToggleColumnRule,
+                onToggleShowIgnoredInline: () => cleanup.setShowIgnoredInline((prev) => !prev),
+              }}
+              grid={{
+                visibleRows: cleanup.visibleGridRows,
+                ignoredRowsOnPage: cleanup.ignoredRowsOnPage,
+                maxColumns: sheetPreview.maxColumns,
+                cellPopover: cleanup.cellPopover,
+                onToggleManualRow: cleanup.handleToggleManualRow,
+                onCellActivate: cleanup.handleCellActivate,
+              }}
+              pagination={{
+                page: sheetPreview.page,
+                totalPages: sheetPreview.totalPages,
+                startRow: sheetPreview.pageStartRow,
+                endRow: sheetPreview.pageEndRow,
+                totalSheetRows: sheetPreview.totalSheetRows,
+                onPageChange: sheetPreview.handlePageChange,
+              }}
             />
           )}
         </div>
       </main>
 
-      {state.cellPopover && state.popoverRuleInfo && (
+      {cleanup.cellPopover && cleanup.popoverRuleInfo && (
         <CellCleanupPopover
-          rowNumber={state.cellPopover.rowNumber}
-          columnHeader={state.cellPopover.columnHeader}
-          displayValue={state.popoverRuleInfo.displayValue}
-          isRuleActive={state.popoverRuleInfo.isActive}
-          matchingCount={state.popoverRuleInfo.matchingCount}
-          region={state.cellPopover.region}
-          top={state.cellPopover.top}
-          left={state.cellPopover.left}
+          rowNumber={cleanup.cellPopover.rowNumber}
+          columnHeader={cleanup.cellPopover.columnHeader}
+          displayValue={cleanup.popoverRuleInfo.displayValue}
+          isRuleActive={cleanup.popoverRuleInfo.isActive}
+          matchingCount={cleanup.popoverRuleInfo.matchingCount}
+          region={cleanup.cellPopover.region}
+          top={cleanup.cellPopover.top}
+          left={cleanup.cellPopover.left}
           onToggleColumnRule={() =>
-            state.handleToggleColumnRule(state.popoverRuleInfo!.candidateRule)
+            cleanup.handleToggleColumnRule(cleanup.popoverRuleInfo!.candidateRule)
           }
-          onRegionOverride={state.handleRegionOverrideFromPopover}
-          onSetHeaderRow={state.handleHeaderRowChange}
-          onClose={state.handleClosePopover}
+          onRegionOverride={cleanup.handleRegionOverrideFromPopover}
+          onSetHeaderRow={sheetPreview.handleHeaderRowChange}
+          onClose={cleanup.handleClosePopover}
         />
       )}
     </div>
