@@ -398,4 +398,98 @@ describe('Step 2: Upload & Tables', () => {
     });
     expect(screen.getByTitle(/--- APAC --- · Merged A6:C6 \(unconfirmed\)/)).toBeInTheDocument();
   });
+
+  it('supports per-row ignore/restore toggles, manual row-number/range input, and inline dimmed visibility toggle', async () => {
+    const previewWithNotes: SheetPreview = {
+      upload_id: 'upload-a',
+      sheet: 'Catalog',
+      header_row: 1,
+      headers: ['SKU', 'Product Name', 'Price'],
+      raw_rows: [
+        { row_number: 1, cells: ['SKU', 'Product Name', 'Price'] },
+        { row_number: 2, cells: ['NOTE: Internal draft', 'Skip me', null] },
+        { row_number: 3, cells: [null, null, null] },
+        { row_number: 4, cells: ['PRD-1', 'Widget', 19.5] },
+        { row_number: 5, cells: ['FOOTER-1', 'Disclaimer A', null] },
+        { row_number: 6, cells: ['FOOTER-2', 'Disclaimer B', null] },
+        { row_number: 7, cells: ['PRD-2', 'Gadget', 42.0] },
+      ],
+      total_rows: 5,
+      total_sheet_rows: 7,
+      page: 1,
+      page_size: 50,
+      merged_regions: [],
+    };
+
+    mockedApi.uploadSourceFile.mockResolvedValueOnce(FILE_A);
+    mockedApi.previewSheet.mockResolvedValueOnce(previewWithNotes);
+
+    const user = userEvent.setup();
+    await goToStep2(user);
+
+    const fileInput = screen.getByLabelText(/upload \.xlsx source files/i);
+    const f1 = new File(['xlsx-a'], 'vendor_a.xlsx', {
+      type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    });
+    await user.upload(fileInput, f1);
+
+    // Wait for grid to render; blank row 3 is auto-ignored inline by default
+    const noteCell = await screen.findByText('NOTE: Internal draft');
+    const row2 = noteCell.closest('tr')!;
+    expect(row2).not.toHaveAttribute('data-ignored-row', 'true');
+
+    const ignoredTab = screen.getByRole('tab', { name: /ignored rows/i });
+    expect(ignoredTab).toHaveTextContent('1');
+
+    // Visibility toggle defaults to showing ignored rows inline
+    const visibilityToggle = screen.getByRole('button', { name: /showing ignored inline/i });
+    expect(visibilityToggle).toHaveAttribute('aria-pressed', 'true');
+
+    // 1. Per-row ignore toggle on row 2
+    await user.click(screen.getByRole('button', { name: /^ignore row 2$/i }));
+    expect(row2).toHaveAttribute('data-ignored-row', 'true');
+    expect(within(row2).getByText('Skip')).toBeInTheDocument();
+    expect(noteCell.closest('td')).toHaveClass('line-through');
+    expect(screen.getByRole('button', { name: /^restore row 2$/i })).toBeInTheDocument();
+    expect(ignoredTab).toHaveTextContent('2');
+
+    // 2. Manual row-number/range input (e.g., "5-6")
+    const rangeInput = screen.getByLabelText(/ignore rows/i);
+    await user.type(rangeInput, '5-6');
+
+    const row5 = screen.getByText('FOOTER-1').closest('tr')!;
+    const row6 = screen.getByText('FOOTER-2').closest('tr')!;
+    const row4 = screen.getByText('PRD-1').closest('tr')!;
+    expect(row5).toHaveAttribute('data-ignored-row', 'true');
+    expect(row6).toHaveAttribute('data-ignored-row', 'true');
+    expect(within(row5).getByText('Skip')).toBeInTheDocument();
+    expect(within(row6).getByText('Skip')).toBeInTheDocument();
+    expect(row4).not.toHaveAttribute('data-ignored-row', 'true');
+    expect(ignoredTab).toHaveTextContent('4');
+
+    // 3. Toggle inline visibility off -> hides ignored rows, keeps active rows
+    await user.click(visibilityToggle);
+    expect(screen.getByRole('button', { name: /hiding ignored rows/i })).toHaveAttribute(
+      'aria-pressed',
+      'false',
+    );
+    expect(screen.queryByText('NOTE: Internal draft')).not.toBeInTheDocument();
+    expect(screen.queryByText('FOOTER-1')).not.toBeInTheDocument();
+    expect(screen.queryByText('FOOTER-2')).not.toBeInTheDocument();
+    expect(screen.getByText('PRD-1')).toBeInTheDocument();
+    expect(screen.getByText('PRD-2')).toBeInTheDocument();
+
+    // Toggle inline visibility back on -> ignored rows reappear
+    await user.click(screen.getByRole('button', { name: /hiding ignored rows/i }));
+    expect(screen.getByText('NOTE: Internal draft')).toBeInTheDocument();
+    expect(screen.getByText('FOOTER-1')).toBeInTheDocument();
+
+    // 4. Per-row restore toggle on row 2 reverts its ignored state
+    await user.click(screen.getByRole('button', { name: /^restore row 2$/i }));
+    const restoredRow2 = screen.getByText('NOTE: Internal draft').closest('tr')!;
+    expect(restoredRow2).not.toHaveAttribute('data-ignored-row', 'true');
+    expect(screen.getByRole('button', { name: /^ignore row 2$/i })).toBeInTheDocument();
+    expect(ignoredTab).toHaveTextContent('3');
+  });
 });
+
