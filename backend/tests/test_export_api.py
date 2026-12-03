@@ -406,3 +406,75 @@ def test_coercion_error_coerces_string_fallback_default_to_target_type(tmp_path:
     records = json.loads(res.text)
     assert records == [{"name": "Alice", "score": 0, "bad_fallback": None}]
     assert type(records[0]["score"]) is int
+
+
+def test_export_excludes_manual_and_blank_ignored_rows_in_both_modes_with_header(
+    tmp_path: Path,
+) -> None:
+    client = make_client(tmp_path)
+
+    upload_id = upload_xlsx(
+        client,
+        "orders_cleanup.xlsx",
+        {
+            "Orders": [
+                ["OrderID", "Amount"],  # Row 1 (header)
+                ["NOTE: Internal only", "999"],  # Row 2 (manual_rows)
+                [None, None],  # Row 3 (blank)
+                ["ORD-1", "100"],  # Row 4 (active valid)
+                ["ORD-2", "not-a-number"],  # Row 5 (active invalid)
+                ["FOOTER-A", "0"],  # Row 6 (manual_ranges 6-7)
+                ["FOOTER-B", "0"],  # Row 7 (manual_ranges 6-7)
+                ["ORD-3", "250.5"],  # Row 8 (active valid)
+            ]
+        },
+    )
+
+    payload_base = {
+        "fields": [
+            {"path": "order.id", "type": "string", "required": True, "default": None},
+            {"path": "order.amount", "type": "number", "required": True, "default": None},
+        ],
+        "tables": [
+            {
+                "upload_id": upload_id,
+                "source_file": "orders_cleanup.xlsx",
+                "sheet": "Orders",
+                "header_row": 1,
+                "mappings": [
+                    {"target_path": "order.id", "source_columns": ["OrderID"]},
+                    {"target_path": "order.amount", "source_columns": ["Amount"]},
+                ],
+                "ignore_rules": {
+                    "manual_rows": [2],
+                    "manual_ranges": "6-7",
+                    "column_rules": [],
+                },
+            }
+        ],
+        "pretty": True,
+    }
+
+    # Mode 1: skip_invalid -> excludes 4 ignored rows AND skips 1 invalid active row (ORD-2)
+    res_skip = client.post("/api/transform/export", json={**payload_base, "mode": "skip_invalid"})
+    assert res_skip.status_code == 200
+    assert res_skip.headers["X-Total-Records"] == "2"
+    assert res_skip.headers["X-Skipped-Rows"] == "1"
+    assert res_skip.headers["X-Ignored-Rows"] == "4"
+    assert json.loads(res_skip.text) == [
+        {"order": {"id": "ORD-1", "amount": 100}},
+        {"order": {"id": "ORD-3", "amount": 250.5}},
+    ]
+
+    # Mode 2: fallback -> keeps invalid active row (ORD-2 with null fallback), still excludes all 4 ignored rows
+    res_fallback = client.post("/api/transform/export", json={**payload_base, "mode": "fallback"})
+    assert res_fallback.status_code == 200
+    assert res_fallback.headers["X-Total-Records"] == "3"
+    assert res_fallback.headers["X-Skipped-Rows"] == "0"
+    assert res_fallback.headers["X-Ignored-Rows"] == "4"
+    assert json.loads(res_fallback.text) == [
+        {"order": {"id": "ORD-1", "amount": 100}},
+        {"order": {"id": "ORD-2", "amount": None}},
+        {"order": {"id": "ORD-3", "amount": 250.5}},
+    ]
+
