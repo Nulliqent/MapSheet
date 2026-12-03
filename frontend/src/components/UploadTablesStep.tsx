@@ -121,7 +121,10 @@ export function UploadTablesStep({
   const [showIgnoredInline, setShowIgnoredInline] = useState<boolean>(true);
   const [cellPopover, setCellPopover] = useState<CellPopoverState | null>(null);
   const [matchedProfile, setMatchedProfile] = useState<ProfileMatchResult | null>(null);
-  const [profileRulesNotice, setProfileRulesNotice] = useState<string | null>(null);
+  const [profileRulesNotice, setProfileRulesNotice] = useState<{
+    profileName: string;
+    ruleCount: number;
+  } | null>(null);
 
   const [uploading, setUploading] = useState(false);
   const [loadingPreview, setLoadingPreview] = useState(false);
@@ -234,6 +237,7 @@ export function UploadTablesStep({
   }, [focused?.upload_id, focused?.sheet]);
 
   // Auto-match saved Mapping Profile when headers load to auto-apply column ignore rules & suggest merge rules
+  const isFocusedTableSelected = Boolean(focusedTable);
   useEffect(() => {
     if (
       !selectedSchemaId ||
@@ -253,6 +257,10 @@ export function UploadTablesStep({
         const best = matches[0] ?? null;
         setMatchedProfile(best);
         if (!best) return;
+
+        if (!selectedTablesRef.current.some((t) => t.id === focusedTableId)) {
+          return;
+        }
 
         const key = `${focusedTableId}::${best.profile.id}`;
         if (appliedProfileTablesRef.current.has(key)) return;
@@ -276,9 +284,10 @@ export function UploadTablesStep({
               },
             };
           });
-          setProfileRulesNotice(
-            `Auto-applied ${savedIgnoreRules.length} saved column ignore rule${savedIgnoreRules.length === 1 ? '' : 's'} from Mapping Profile "${best.profile.name}".`,
-          );
+          setProfileRulesNotice({
+            profileName: best.profile.name,
+            ruleCount: savedIgnoreRules.length,
+          });
         }
       })
       .catch(() => {
@@ -289,7 +298,7 @@ export function UploadTablesStep({
       active = false;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedSchemaId, focusedTableId, preview?.headers.join('|')]);
+  }, [selectedSchemaId, focusedTableId, isFocusedTableSelected, preview?.headers.join('|')]);
 
   const handleFiles = async (fileList: FileList | File[]) => {
     const incoming = Array.from(fileList);
@@ -861,6 +870,7 @@ export function UploadTablesStep({
           {profileRulesNotice && (
             <div
               role="status"
+              data-testid="profile-cleanup-notice"
               className="flex items-center justify-between gap-2 rounded border px-3 py-2 text-xs font-medium"
               style={{
                 backgroundColor: 'var(--ms-primary-soft)',
@@ -870,7 +880,15 @@ export function UploadTablesStep({
             >
               <div className="flex items-center gap-2">
                 <Sparkles className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                <span>{profileRulesNotice}</span>
+                <span>
+                  Auto-applied {profileRulesNotice.ruleCount} saved column ignore rule
+                  {profileRulesNotice.ruleCount === 1 ? '' : 's'} from Mapping Profile &ldquo;
+                  {profileRulesNotice.profileName}&rdquo; (
+                  <span className="ms-mono font-semibold">
+                    {ignoredRowsOnPage.length} row{ignoredRowsOnPage.length === 1 ? '' : 's'} ignored
+                  </span>
+                  ).
+                </span>
               </div>
               <button
                 type="button"

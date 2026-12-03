@@ -274,4 +274,188 @@ describe('Mapping Profiles & Auto-Matching in Step 3', () => {
       );
     });
   });
+
+  it('persists active Source Table column_ignore_rules and merge_rules on Save and Update without persisting manual row ignores', async () => {
+    const user = userEvent.setup();
+    const tableWithCleanup: SelectedSourceTable = {
+      ...TABLE_A,
+      ignore_rules: {
+        manual_rows: [2, 5],
+        manual_ranges: '7-9',
+        column_rules: [
+          { column: 'Status', value: 'Discontinued', match_empty: false },
+          { column: 'SKU', value: '', match_empty: true },
+        ],
+      },
+      merge_rules: {
+        default_vertical: 'fill',
+        default_horizontal: 'ignore_row',
+        column_overrides: { Notes: 'keep_blank' },
+        region_overrides: { 'A3:A5': 'fill' },
+      },
+    };
+
+    const savedProfile: MappingProfile = {
+      id: 'profile-cleanup-1',
+      name: 'Vendor Cleanup',
+      schema_id: 'schema-1',
+      source_headers: tableWithCleanup.headers,
+      mappings: [],
+      column_ignore_rules: tableWithCleanup.ignore_rules!.column_rules,
+      merge_rules: tableWithCleanup.merge_rules,
+      created_at: '2026-12-02T01:00:00Z',
+      updated_at: '2026-12-02T01:00:00Z',
+    };
+
+    mockedApi.matchProfiles.mockResolvedValue([]);
+    mockedApi.createProfile.mockResolvedValue(savedProfile);
+    mockedApi.updateProfile.mockResolvedValue({ ...savedProfile, name: 'Vendor Cleanup v2' });
+
+    function CleanupHarness() {
+      const [tableMappings, setTableMappings] = useState<Record<string, FieldMappingRule[]>>({});
+      return (
+        <MapFieldsStep
+          schema={SCHEMA}
+          selectedTables={[tableWithCleanup]}
+          tableMappings={tableMappings}
+          onTableMappingsChange={setTableMappings}
+          onGoToStep={() => {}}
+        />
+      );
+    }
+
+    render(<CleanupHarness />);
+
+    await waitFor(() => {
+      expect(mockedApi.matchProfiles).toHaveBeenCalled();
+    });
+
+    const nameInput = screen.getByLabelText(/mapping profile name/i);
+    await user.type(nameInput, 'Vendor Cleanup');
+    await user.click(screen.getByRole('button', { name: /save profile/i }));
+
+    await waitFor(() => {
+      expect(mockedApi.createProfile).toHaveBeenCalledTimes(1);
+    });
+    const createArg = mockedApi.createProfile.mock.calls[0][0];
+    expect(createArg.column_ignore_rules).toEqual(tableWithCleanup.ignore_rules!.column_rules);
+    expect(createArg.merge_rules).toEqual(tableWithCleanup.merge_rules);
+    expect(createArg).not.toHaveProperty('manual_rows');
+    expect(createArg).not.toHaveProperty('manual_ranges');
+    expect(createArg).not.toHaveProperty('ignore_rules');
+
+    await user.clear(nameInput);
+    await user.type(nameInput, 'Vendor Cleanup v2');
+    await user.click(screen.getByRole('button', { name: /update profile/i }));
+
+    await waitFor(() => {
+      expect(mockedApi.updateProfile).toHaveBeenCalledTimes(1);
+    });
+    const updateArg = mockedApi.updateProfile.mock.calls[0][1];
+    expect(updateArg.column_ignore_rules).toEqual(tableWithCleanup.ignore_rules!.column_rules);
+    expect(updateArg.merge_rules).toEqual(tableWithCleanup.merge_rules);
+    expect(updateArg).not.toHaveProperty('manual_rows');
+    expect(updateArg).not.toHaveProperty('manual_ranges');
+  });
+
+  it('preserves column_ignore_rules and merge_rules when exporting and importing Mapping Profile JSON', async () => {
+    const user = userEvent.setup();
+    const tableWithCleanup: SelectedSourceTable = {
+      ...TABLE_A,
+      ignore_rules: {
+        manual_rows: [3],
+        manual_ranges: '10-12',
+        column_rules: [{ column: 'Status', value: 'Discontinued', match_empty: false }],
+      },
+      merge_rules: {
+        default_vertical: 'fill',
+        default_horizontal: 'ignore_row',
+        column_overrides: { Category: 'fill' },
+        region_overrides: {},
+      },
+    };
+
+    mockedApi.matchProfiles.mockResolvedValue([]);
+    mockedApi.createProfile.mockImplementation(async (payload) => ({
+      id: 'imported-profile-1',
+      ...payload,
+      created_at: '2026-12-03T00:00:00Z',
+      updated_at: '2026-12-03T00:00:00Z',
+    }));
+
+    let exportedBlob: Blob | null = null;
+    const origCreateObjectURL = URL.createObjectURL;
+    const origRevokeObjectURL = URL.revokeObjectURL;
+    URL.createObjectURL = vi.fn((blob: Blob | MediaSource) => {
+      exportedBlob = blob as Blob;
+      return 'blob:mock-profile';
+    });
+    URL.revokeObjectURL = vi.fn();
+    const clickSpy = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+
+    try {
+      function ExportImportHarness() {
+        const [tableMappings, setTableMappings] = useState<Record<string, FieldMappingRule[]>>({});
+        return (
+          <MapFieldsStep
+            schema={SCHEMA}
+            selectedTables={[tableWithCleanup]}
+            tableMappings={tableMappings}
+            onTableMappingsChange={setTableMappings}
+            onGoToStep={() => {}}
+          />
+        );
+      }
+
+      render(<ExportImportHarness />);
+
+      await waitFor(() => {
+        expect(mockedApi.matchProfiles).toHaveBeenCalled();
+      });
+
+      const nameInput = screen.getByLabelText(/mapping profile name/i);
+      await user.type(nameInput, 'Vendor Export');
+      await user.click(screen.getByRole('button', { name: /export json/i }));
+
+      expect(exportedBlob).not.toBeNull();
+      const exportedText = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result));
+        reader.onerror = () => reject(reader.error);
+        reader.readAsText(exportedBlob!);
+      });
+      const exportedJson = JSON.parse(exportedText);
+      expect(exportedJson.column_ignore_rules).toEqual(tableWithCleanup.ignore_rules!.column_rules);
+      expect(exportedJson.merge_rules).toEqual(tableWithCleanup.merge_rules);
+      expect(exportedJson).not.toHaveProperty('manual_rows');
+      expect(exportedJson).not.toHaveProperty('manual_ranges');
+
+      // Re-import the exported JSON file via the Import JSON input
+      const importInput = screen.getByLabelText(/import mapping profile json/i);
+      const importFile = new File([exportedText], 'vendor-export.profile.json', {
+        type: 'application/json',
+      });
+      // jsdom File may lack .text() in some versions; ensure it works reliably
+      Object.defineProperty(importFile, 'text', {
+        value: async () => exportedText,
+      });
+
+      await user.upload(importInput, importFile);
+
+      await waitFor(() => {
+        expect(mockedApi.createProfile).toHaveBeenCalledWith(
+          expect.objectContaining({
+            name: 'Vendor Export',
+            column_ignore_rules: tableWithCleanup.ignore_rules!.column_rules,
+            merge_rules: tableWithCleanup.merge_rules,
+          }),
+        );
+      });
+    } finally {
+      clickSpy.mockRestore();
+      URL.createObjectURL = origCreateObjectURL;
+      URL.revokeObjectURL = origRevokeObjectURL;
+    }
+  });
 });
+
