@@ -78,9 +78,15 @@ export const apiClient = {
       method: 'DELETE',
     });
   },
-  previewSheet(uploadId: string, sheet: string, headerRow = 1): Promise<SheetPreview> {
+  previewSheet(
+    uploadId: string,
+    sheet: string,
+    headerRow = 1,
+    page = 1,
+    pageSize = 50,
+  ): Promise<SheetPreview> {
     return request<SheetPreview>(
-      `/api/uploads/${encodeURIComponent(uploadId)}/sheets/${encodeURIComponent(sheet)}/preview?header_row=${headerRow}`,
+      `/api/uploads/${encodeURIComponent(uploadId)}/sheets/${encodeURIComponent(sheet)}/preview?header_row=${headerRow}&page=${page}&page_size=${pageSize}`,
     );
   },
   previewTransform(payload: TransformPreviewRequest): Promise<TransformPreviewResponse> {
@@ -138,6 +144,7 @@ export const apiClient = {
     const jsonText = await res.text();
     const totalRecords = Number(res.headers.get('X-Total-Records') ?? '0');
     const skippedRows = Number(res.headers.get('X-Skipped-Rows') ?? '0');
-    return { jsonText, totalRecords, skippedRows };
+    const ignoredRows = Number(res.headers.get('X-Ignored-Rows') ?? '0');
+    return { jsonText, totalRecords, skippedRows, ignoredRows };
   },
 };

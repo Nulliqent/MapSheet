@@ -44,14 +44,16 @@ Both multi-sheet workbooks and multi-file uploads normalize into a list of **Sou
 ```mermaid
 flowchart TD
     Upload["Upload 1..N .xlsx Source Files"] --> Store["Save to Ephemeral Temp Store (upload_id)"]
-    Store --> Inspect["Inspect Sheets & Raw Rows (choose header row)"]
-    Inspect --> Tables["Selected Source Tables (headers + rows)"]
+    Store --> Inspect["Inspect Sheets, Raw Rows & Merged Regions (choose header row)"]
+    Inspect --> Merge["Apply Confirmed Merge Fill Rules (row > header_row)"]
+    Merge --> Ignore["Apply Row Ignore Rules (blank, manual rows/ranges, column garbage values)"]
+    Ignore --> Tables["Filtered Source Tables (headers + active & ignored rows)"]
     Tables --> Match["Auto-Match Saved Mapping Profiles (>= 60% header overlap)"]
     Match --> Map["Apply Field Mappings per Source Table"]
     Map --> Transform["Transforms: concat, trim, case, date format, type cast, defaults"]
-    Transform --> Validate["Validate Against Target Schema (skip blank rows, flag errors)"]
+    Transform --> Validate["Validate Against Target Schema (flag errors)"]
     Validate --> Union["Combine Output Records Across All Source Tables"]
-    Union --> Export["Preview & Export JSON Array (skip invalid or null fallback)"]
+    Union --> Export["Preview & Export JSON Array (skip invalid or null fallback; ignored always excluded)"]
 ```
 
 ## Module Boundaries
@@ -60,7 +62,7 @@ flowchart TD
 | :--- | :--- | :--- | :--- |
 | **Frontend** (`frontend/`) | 4-step guided UI: Target Schema → Upload & Tables → Map Fields → Preview & Export | UI state, schema/mapping editors, JSON preview, download/copy | `.xlsx` parsing, transform execution, persistence |
 | **API** (`backend/app/api/`) | HTTP endpoints, request/response schemas, static asset serving (`backend/app/main.py`) | Routing, input validation, error formatting | Excel parsing logic, SQL queries |
-| **Excel Engine** (`backend/app/excel/`) | Read `.xlsx` workbooks, list sheets, extract raw rows & header-aligned tables | `openpyxl`/`pandas` integration, blank-row filtering | Target schema validation, storage |
+| **Excel Engine** (`backend/app/excel/`) | Read `.xlsx` workbooks, list sheets, extract raw rows, merged-cell metadata & header-aligned tables | `openpyxl`/`pandas` integration, merged-region detection, **Merge Fill Rules**, **Row Ignore Rules** & blank-row filtering | Target schema validation, storage |
 | **Mapping Engine** (`backend/app/mapping/`) | Execute **Field Mappings**, run transforms, validate rows, score **Mapping Profiles** | Concat, trim, upper/lowercase, type/date coercion, defaults, overlap scoring | HTTP transport, file I/O |
 | **Storage** (`backend/app/storage/`) | Persist **Target Schemas** & **Mapping Profiles**; manage ephemeral **Source Files** | SQLite schema/auto-init, JSON import/export serialization, 24h TTL cleanup | Business transforms |
 
@@ -69,11 +71,11 @@ flowchart TD
 - `GET /api/health` — Liveness probe returning `{"status": "ok"}`.
 - `POST /api/uploads` — Upload `.xlsx` **Source File**; returns `upload_id` and sheet list.
 - `DELETE /api/uploads/{upload_id}` — Remove uploaded file from ephemeral storage.
-- `GET /api/uploads/{upload_id}/sheets/{sheet}/preview?header_row=N` — Return raw rows and extracted headers for header-row selection.
+- `GET /api/uploads/{upload_id}/sheets/{sheet}/preview?header_row=N&page=P&page_size=S` — Return paginated raw rows, extracted headers, and merged-cell regions intersecting data rows (`row > header_row`) for header-row selection, **Merge Fill Rule** confirmation, and **Row Ignore Rule** configuration.
 - `GET/POST/PUT/DELETE /api/schemas` — CRUD for **Target Schemas** (plus `POST /api/schemas/infer` from sample JSON).
-- `GET/POST/PUT/DELETE /api/profiles` — CRUD for **Mapping Profiles** (plus `POST /api/profiles/match` by source headers).
-- `POST /api/transform/preview` — Run mapping + validation across selected **Source Tables**; return paginated **Output Records** and row/field error summary.
-- `POST /api/transform/export` — Return full combined JSON array (`skip_invalid` vs. `fallback` mode, pretty vs. minified).
+- `GET/POST/PUT/DELETE /api/profiles` — CRUD for **Mapping Profiles** (persisting **Field Mappings**, column garbage-value **Row Ignore Rules**, and **Merge Fill Rules**; plus `POST /api/profiles/match` by source headers).
+- `POST /api/transform/preview` — Apply **Merge Fill Rules**, **Row Ignore Rules**, mapping, and validation across selected **Source Tables**; return paginated **Output Records**, ignored rows (with ignore reasons), separate `valid`/`invalid`/`ignored` counts, and row/field error summary.
+- `POST /api/transform/export` — Return full combined JSON array (`skip_invalid` vs. `fallback` mode, pretty vs. minified; ignored rows always excluded and reported via `X-Ignored-Rows`).
 
 ## Architectural Invariants
 

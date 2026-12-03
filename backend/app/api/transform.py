@@ -7,7 +7,7 @@ from fastapi import APIRouter, HTTPException, Request, Response, status
 from pydantic import BaseModel, Field
 
 from backend.app.api.schemas import TargetFieldDTO
-from backend.app.excel.reader import InvalidWorkbookError, read_table_rows
+from backend.app.excel.reader import InvalidWorkbookError, read_table_rows_with_cleanup
 from backend.app.mapping.engine import (
     FieldMappingRule,
     TargetFieldSpec,
@@ -16,12 +16,33 @@ from backend.app.mapping.engine import (
 )
 
 
+class ColumnGarbageRuleDTO(BaseModel):
+    column: str = Field(..., min_length=1)
+    value: str = ""
+    match_empty: bool = False
+
+
+class RowIgnoreRulesDTO(BaseModel):
+    manual_rows: list[int] = Field(default_factory=list)
+    manual_ranges: str = ""
+    column_rules: list[ColumnGarbageRuleDTO] = Field(default_factory=list)
+
+
+class MergeFillRulesDTO(BaseModel):
+    default_vertical: Literal["unconfirmed", "fill", "keep_blank"] = "unconfirmed"
+    default_horizontal: Literal["unconfirmed", "fill", "keep_blank", "ignore_row"] = "unconfirmed"
+    column_overrides: dict[str, Literal["fill", "keep_blank", "ignore_row"]] = Field(default_factory=dict)
+    region_overrides: dict[str, Literal["fill", "keep_blank", "ignore_row"]] = Field(default_factory=dict)
+
+
 class TableTransformInputDTO(BaseModel):
     upload_id: str = Field(..., min_length=1)
     source_file: Optional[str] = None
     sheet: str = Field(..., min_length=1)
     header_row: int = Field(default=1, ge=1)
     mappings: list[FieldMappingRule] = Field(default_factory=list)
+    merge_rules: Optional[MergeFillRulesDTO] = None
+    ignore_rules: Optional[RowIgnoreRulesDTO] = None
 
 
 class TransformPreviewRequestDTO(BaseModel):
@@ -68,12 +89,27 @@ class FieldErrorSummaryDTO(BaseModel):
     sample_message: str
 
 
+class IgnoredRowDTO(BaseModel):
+    table_id: str
+    upload_id: str
+    source_file: str
+    sheet: str
+    row_number: int
+    reason_type: Literal["manual", "column_rule", "blank", "horizontal_merge"]
+    reason_label: str
+    rule_column: Optional[str] = None
+    rule_value: Optional[str] = None
+    raw_values: dict[str, Any] = Field(default_factory=dict)
+
+
 class TransformPreviewResponseDTO(BaseModel):
     records: list[dict[str, Any]]
     row_meta: list[PreviewRowMetaDTO]
     total_rows: int
     valid_rows: int
     invalid_rows: int
+    ignored_count: int = 0
+    ignored_rows: list[IgnoredRowDTO] = Field(default_factory=list)
     filtered_total: int
     page: int
     page_size: int
@@ -109,10 +145,11 @@ def _run_tables_transform(
     tables: list[TableTransformInputDTO],
     target_fields: list[TargetFieldSpec],
     request: Request,
-) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]], list[dict[str, Any]]]:
     upload_store = request.app.state.upload_store
     combined_rows: list[dict[str, Any]] = []
     combined_errors: list[dict[str, Any]] = []
+    combined_ignored: list[dict[str, Any]] = []
 
     for table in tables:
         path = upload_store.get_path(table.upload_id)
@@ -122,7 +159,13 @@ def _run_tables_transform(
                 detail=f"Source File '{table.upload_id}' not found or expired.",
             )
         try:
-            _, rows = read_table_rows(path, sheet_name=table.sheet, header_row=table.header_row)
+            _, rows, ignored = read_table_rows_with_cleanup(
+                path,
+                sheet_name=table.sheet,
+                header_row=table.header_row,
+                merge_rules=table.merge_rules.model_dump() if table.merge_rules else None,
+                ignore_rules=table.ignore_rules.model_dump() if table.ignore_rules else None,
+            )
         except KeyError as exc:
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,
@@ -133,6 +176,19 @@ def _run_tables_transform(
                 status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
                 detail=str(exc),
             ) from exc
+
+        table_id = f"{table.upload_id}::{table.sheet}"
+        source_file = table.source_file or table.upload_id
+        for item in ignored:
+            combined_ignored.append(
+                {
+                    "table_id": table_id,
+                    "upload_id": table.upload_id,
+                    "source_file": source_file,
+                    "sheet": table.sheet,
+                    **item,
+                }
+            )
 
         table_rows, table_errors = transform_table_rows_detailed(
             upload_id=table.upload_id,
@@ -145,13 +201,15 @@ def _run_tables_transform(
         combined_rows.extend(table_rows)
         combined_errors.extend(table_errors)
 
-    return combined_rows, combined_errors
+    return combined_rows, combined_errors, combined_ignored
 
 
 @router.post("/preview", response_model=TransformPreviewResponseDTO)
 def preview_transform(payload: TransformPreviewRequestDTO, request: Request) -> dict[str, Any]:
     target_fields = _resolve_target_fields(payload.schema_id, payload.fields, request)
-    combined_rows, combined_errors = _run_tables_transform(payload.tables, target_fields, request)
+    combined_rows, combined_errors, combined_ignored = _run_tables_transform(
+        payload.tables, target_fields, request
+    )
 
     total_rows = len(combined_rows)
     valid_rows = sum(1 for item in combined_rows if item["is_valid"])
@@ -184,6 +242,8 @@ def preview_transform(payload: TransformPreviewRequestDTO, request: Request) -> 
         "total_rows": total_rows,
         "valid_rows": valid_rows,
         "invalid_rows": invalid_rows,
+        "ignored_count": len(combined_ignored),
+        "ignored_rows": combined_ignored[:500],
         "filtered_total": filtered_total,
         "page": payload.page,
         "page_size": payload.page_size,
@@ -195,7 +255,9 @@ def preview_transform(payload: TransformPreviewRequestDTO, request: Request) -> 
 @router.post("/export")
 def export_transform(payload: TransformExportRequestDTO, request: Request) -> Response:
     target_fields = _resolve_target_fields(payload.schema_id, payload.fields, request)
-    combined_rows, _ = _run_tables_transform(payload.tables, target_fields, request)
+    combined_rows, _, combined_ignored = _run_tables_transform(
+        payload.tables, target_fields, request
+    )
 
     if payload.mode == "skip_invalid":
         exported_records = [item["record"] for item in combined_rows if item["is_valid"]]
@@ -215,5 +277,6 @@ def export_transform(payload: TransformExportRequestDTO, request: Request) -> Re
         headers={
             "X-Total-Records": str(len(exported_records)),
             "X-Skipped-Rows": str(skipped_rows),
+            "X-Ignored-Rows": str(len(combined_ignored)),
         },
     )

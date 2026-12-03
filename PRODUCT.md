@@ -30,12 +30,16 @@ Unlike generic online Excel-to-JSON converters (which blindly dump flat sheet he
 
 ## Capabilities and Constraints
 
-- **Inputs**: `.xlsx` workbooks only, supporting multiple **Source Files** and multiple worksheets (**Source Tables**) per session, each with a configurable header row and independent column mapping.
+- **Inputs**: `.xlsx` workbooks only, supporting multiple **Source Files** and multiple worksheets (**Source Tables**) per session, each with a configurable header row, **Merge Fill Rules**, **Row Ignore Rules**, and independent column mapping.
+- **Source Table Cleanup (Merged Cells & Ignored Rows)**:
+  - **Merge Fill Rules**: Automatically detect and highlight merged cell regions intersecting data rows (`row > header_row`), distinguishing vertical vs. horizontal merges. Default to unconfirmed (never silently fill); require explicit user confirmation (*Fill* with anchor value vs. *Keep blank*, or *Ignore row* for horizontal banners) at the **Source Table** or column level with per-region overrides before advancing past Step 2. Confirmed fills execute *before* **Row Ignore Rules**.
+  - **Row Ignore Rules**: Exclude unwanted raw rows before **Field Mappings** and validation run — via manual per-row toggles or row-number/range input (e.g., `2, 5-8`), or by clicking any cell in a column to ignore all rows matching that garbage value (trimmed, case-insensitive exact match; supports multiple values per column, multiple columns OR-combined, and empty cells).
+  - **Ignored Rows Preview**: Inline dimmed/strikethrough display (toggleable) in Step 2 plus a dedicated **Ignored Rows** tab in both Steps 2 and 4 showing raw row data, reason badges (`Manual`, `Column rule: <col> = "<val>"`, `Blank row`), and one-click restore or rule removal.
 - **Outputs**: A single combined JSON array of **Output Records** (nested object paths supported), with download `.json`, copy to clipboard, pretty/minified toggle, and live JSON preview.
 - **Target Schemas**: Visual field builder (nested path, type, required, default), "Generate from sample JSON", and JSON import/export.
 - **Field Mappings**: 1-to-1 or multi-column concatenation with custom separator, whitespace trim (on by default, toggleable), `UPPERCASE`/`lowercase` casing, type coercion (string, number, boolean, date), ISO-8601 (`YYYY-MM-DD`) or custom date format, and constant/default values.
-- **Mapping Profiles**: Saved in SQLite + JSON export/import; auto-suggested when header overlap is ≥ 60%, flagging missing or newly added source columns.
-- **Validation**: Auto-skip blank rows; surface inline row/field errors in preview; user chooses on export between skipping invalid rows or exporting with `null`/fallback values.
+- **Mapping Profiles**: Saved in SQLite + JSON export/import; auto-suggested when header overlap is ≥ 60%, flagging missing or newly added source columns. Persist column garbage-value **Row Ignore Rules** (auto-applied with a live ignored-row count badge on match) and **Merge Fill Rules** (pre-selected for one-click confirmation on match); manual row-number ignores remain session-only.
+- **Validation**: Auto-skip blank rows and exclude ignored rows in all export modes; surface inline row/field errors in preview with separate `Valid`, `Invalid`, and `Ignored` counters; user chooses on export between skipping invalid rows or exporting with `null`/fallback values.
 - **Scale**: Targets up to ~50,000 rows / ~20 MB per session with paginated/virtualized previews.
 - **Terminology**: Canonical terms are defined in [GLOSSARY.md](./GLOSSARY.md); architectural boundaries in [docs/ARCHITECTURE.md](./docs/ARCHITECTURE.md).
 

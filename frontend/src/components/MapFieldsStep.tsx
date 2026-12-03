@@ -268,6 +268,8 @@ export function MapFieldsStep({
             sheet: activeTable.sheet,
             header_row: activeTable.header_row,
             mappings: rulesList,
+            merge_rules: activeTable.merge_rules,
+            ignore_rules: activeTable.ignore_rules,
           },
         ],
         page: 1,

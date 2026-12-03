@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, Optional
 
 from fastapi import APIRouter, File, HTTPException, Query, Request, Response, UploadFile, status
 from pydantic import BaseModel
@@ -25,6 +25,17 @@ class RawRowDTO(BaseModel):
     cells: list[Any]
 
 
+class MergedRegionDTO(BaseModel):
+    id: str
+    min_row: int
+    max_row: int
+    min_col: int
+    max_col: int
+    direction: str
+    anchor_value: Any = None
+    column_header: Optional[str] = None
+
+
 class SheetPreviewDTO(BaseModel):
     upload_id: str
     sheet: str
@@ -32,6 +43,10 @@ class SheetPreviewDTO(BaseModel):
     headers: list[str]
     raw_rows: list[RawRowDTO]
     total_rows: int
+    total_sheet_rows: int = 0
+    page: int = 1
+    page_size: int = 50
+    merged_regions: list[MergedRegionDTO] = []
 
 
 router = APIRouter(prefix="/api/uploads", tags=["uploads"])
@@ -84,6 +99,8 @@ def get_sheet_preview(
     sheet: str,
     request: Request,
     header_row: int = Query(default=1, ge=1),
+    page: int = Query(default=1, ge=1),
+    page_size: int = Query(default=50, ge=1, le=200),
 ) -> dict[str, Any]:
     path = _store(request).get_path(upload_id)
     if path is None:
@@ -93,7 +110,13 @@ def get_sheet_preview(
         )
 
     try:
-        preview = preview_sheet(path, sheet_name=sheet, header_row=header_row)
+        preview = preview_sheet(
+            path,
+            sheet_name=sheet,
+            header_row=header_row,
+            page=page,
+            page_size=page_size,
+        )
     except KeyError as exc:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,

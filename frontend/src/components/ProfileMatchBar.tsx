@@ -81,6 +81,8 @@ export function ProfileMatchBar({
         schema_id: schema.id,
         source_headers: activeTable.headers,
         mappings: normalizedRules(),
+        column_ignore_rules: activeTable.ignore_rules?.column_rules ?? [],
+        merge_rules: activeTable.merge_rules ?? null,
       });
       onProfileSaved(created);
       setNotice(`Saved "${created.name}".`);
@@ -103,6 +105,8 @@ export function ProfileMatchBar({
         schema_id: schema.id,
         source_headers: activeTable.headers,
         mappings: normalizedRules(),
+        column_ignore_rules: activeTable.ignore_rules?.column_rules ?? [],
+        merge_rules: activeTable.merge_rules ?? null,
       });
       onProfileSaved(updated);
       setNotice(`Updated "${updated.name}".`);

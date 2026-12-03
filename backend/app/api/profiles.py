@@ -5,6 +5,7 @@ from typing import Any, Optional
 from fastapi import APIRouter, HTTPException, Query, Request, Response, status
 from pydantic import BaseModel, Field, field_validator
 
+from backend.app.api.transform import ColumnGarbageRuleDTO, MergeFillRulesDTO
 from backend.app.mapping.engine import FieldMappingRule
 from backend.app.mapping.matcher import match_profiles
 from backend.app.storage.profiles import ProfileRepository
@@ -15,6 +16,8 @@ class MappingProfileWriteDTO(BaseModel):
     schema_id: str = Field(..., min_length=1)
     source_headers: list[str] = Field(default_factory=list)
     mappings: list[FieldMappingRule] = Field(default_factory=list)
+    column_ignore_rules: list[ColumnGarbageRuleDTO] = Field(default_factory=list)
+    merge_rules: Optional[MergeFillRulesDTO] = None
 
     @field_validator("name")
     @classmethod
@@ -74,6 +77,8 @@ def create_profile(payload: MappingProfileWriteDTO, request: Request) -> dict[st
         schema_id=payload.schema_id,
         source_headers=payload.source_headers,
         mappings=[m.model_dump() for m in payload.mappings],
+        column_ignore_rules=[r.model_dump() for r in payload.column_ignore_rules],
+        merge_rules=payload.merge_rules.model_dump() if payload.merge_rules else None,
     )
 
 
@@ -103,6 +108,8 @@ def update_profile(
         schema_id=payload.schema_id,
         source_headers=payload.source_headers,
         mappings=[m.model_dump() for m in payload.mappings],
+        column_ignore_rules=[r.model_dump() for r in payload.column_ignore_rules],
+        merge_rules=payload.merge_rules.model_dump() if payload.merge_rules else None,
     )
     if not updated:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Mapping Profile not found.")

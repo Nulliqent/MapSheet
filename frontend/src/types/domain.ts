@@ -35,6 +35,55 @@ export interface UploadedSourceFile {
   sheets: SheetSummary[];
 }
 
+export type MergeDirection = 'vertical' | 'horizontal' | 'block';
+
+export type MergeAction = 'unconfirmed' | 'fill' | 'keep_blank' | 'ignore_row';
+
+export interface MergedRegion {
+  id: string;
+  min_row: number;
+  max_row: number;
+  min_col: number;
+  max_col: number;
+  direction: MergeDirection;
+  anchor_value: unknown;
+  column_header: string | null;
+}
+
+export interface MergeFillRules {
+  default_vertical: 'unconfirmed' | 'fill' | 'keep_blank';
+  default_horizontal: 'unconfirmed' | 'fill' | 'keep_blank' | 'ignore_row';
+  column_overrides: Record<string, 'fill' | 'keep_blank' | 'ignore_row'>;
+  region_overrides: Record<string, 'fill' | 'keep_blank' | 'ignore_row'>;
+}
+
+export interface ColumnGarbageRule {
+  column: string;
+  value: string;
+  match_empty: boolean;
+}
+
+export interface RowIgnoreRules {
+  manual_rows: number[];
+  manual_ranges: string;
+  column_rules: ColumnGarbageRule[];
+}
+
+export type IgnoredReasonType = 'manual' | 'column_rule' | 'blank' | 'horizontal_merge';
+
+export interface IgnoredRowInfo {
+  table_id: string;
+  upload_id: string;
+  source_file: string;
+  sheet: string;
+  row_number: number;
+  reason_type: IgnoredReasonType;
+  reason_label: string;
+  rule_column?: string | null;
+  rule_value?: string | null;
+  raw_values: Record<string, unknown>;
+}
+
 export interface RawPreviewRow {
   row_number: number;
   cells: unknown[];
@@ -47,6 +96,10 @@ export interface SheetPreview {
   headers: string[];
   raw_rows: RawPreviewRow[];
   total_rows: number;
+  total_sheet_rows?: number;
+  page?: number;
+  page_size?: number;
+  merged_regions?: MergedRegion[];
 }
 
 export interface SelectedSourceTable {
@@ -57,6 +110,9 @@ export interface SelectedSourceTable {
   header_row: number;
   headers: string[];
   total_rows: number;
+  merged_regions?: MergedRegion[];
+  merge_rules?: MergeFillRules;
+  ignore_rules?: RowIgnoreRules;
 }
 
 export type CasingMode = 'none' | 'upper' | 'lower';
@@ -106,6 +162,8 @@ export interface TableTransformInput {
   sheet: string;
   header_row: number;
   mappings: FieldMappingRule[];
+  merge_rules?: MergeFillRules;
+  ignore_rules?: RowIgnoreRules;
 }
 
 export interface TransformPreviewRequest {
@@ -123,6 +181,8 @@ export interface TransformPreviewResponse {
   total_rows: number;
   valid_rows: number;
   invalid_rows: number;
+  ignored_count?: number;
+  ignored_rows?: IgnoredRowInfo[];
   filtered_total?: number;
   page: number;
   page_size: number;
@@ -136,6 +196,8 @@ export interface MappingProfile {
   schema_id: string;
   source_headers: string[];
   mappings: FieldMappingRule[];
+  column_ignore_rules?: ColumnGarbageRule[];
+  merge_rules?: MergeFillRules | null;
   created_at: string;
   updated_at: string;
 }
@@ -145,6 +207,8 @@ export interface MappingProfileWrite {
   schema_id: string;
   source_headers: string[];
   mappings: FieldMappingRule[];
+  column_ignore_rules?: ColumnGarbageRule[];
+  merge_rules?: MergeFillRules | null;
 }
 
 export interface ProfileMatchResult {
@@ -169,4 +233,5 @@ export interface TransformExportResult {
   jsonText: string;
   totalRecords: number;
   skippedRows: number;
+  ignoredRows?: number;
 }

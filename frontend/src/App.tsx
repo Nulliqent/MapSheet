@@ -5,6 +5,7 @@ import { MapFieldsStep } from './components/MapFieldsStep';
 import { PreviewExportStep } from './components/PreviewExportStep';
 import { TargetSchemaStep } from './components/TargetSchemaStep';
 import { UploadTablesStep } from './components/UploadTablesStep';
+import { countUnconfirmedMerges } from './utils/tableCleanup';
 import type {
   FieldMappingRule,
   SelectedSourceTable,
@@ -71,11 +72,19 @@ export default function App() {
     }
   };
 
+  const hasUnconfirmedMerges = useMemo(
+    () =>
+      selectedTables.some(
+        (t) => countUnconfirmedMerges(t.merged_regions, t.merge_rules).total > 0,
+      ),
+    [selectedTables],
+  );
+
   const canProceed =
     activeStep === 1
       ? Boolean(selectedSchemaId)
       : activeStep === 2
-        ? selectedTables.length > 0
+        ? selectedTables.length > 0 && !hasUnconfirmedMerges
         : true;
 
   return (
@@ -101,6 +110,7 @@ export default function App() {
 
       {activeStep === 2 && (
         <UploadTablesStep
+          selectedSchemaId={selectedSchemaId}
           uploadedFiles={uploadedFiles}
           selectedTables={selectedTables}
           onUploadedFilesChange={setUploadedFiles}
@@ -123,6 +133,7 @@ export default function App() {
           schema={selectedSchema}
           selectedTables={selectedTables}
           tableMappings={tableMappings}
+          onSelectedTablesChange={setSelectedTables}
           onGoToStep={setActiveStep}
         />
       )}

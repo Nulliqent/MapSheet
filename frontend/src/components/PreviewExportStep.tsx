@@ -7,15 +7,19 @@ import {
   ChevronRight,
   Copy,
   Download,
+  EyeOff,
   FileJson2,
   Filter,
   Loader2,
+  RotateCcw,
   Table2,
+  X,
 } from 'lucide-react';
 import { apiClient } from '../api/client';
 import type {
   ExportMode,
   FieldMappingRule,
+  IgnoredRowInfo,
   PreviewRowMeta,
   SelectedSourceTable,
   TableTransformInput,
@@ -24,11 +28,13 @@ import type {
   TransformPreviewResponse,
   WorkspaceStep,
 } from '../types/domain';
+import { createDefaultIgnoreRules } from '../utils/tableCleanup';
 
 interface PreviewExportStepProps {
   schema: TargetSchema | null;
   selectedTables: SelectedSourceTable[];
   tableMappings: Record<string, FieldMappingRule[]>;
+  onSelectedTablesChange?: (next: SelectedSourceTable[]) => void;
   onGoToStep: (step: WorkspaceStep) => void;
 }
 
@@ -124,10 +130,12 @@ export function PreviewExportStep({
   schema,
   selectedTables,
   tableMappings,
+  onSelectedTablesChange,
   onGoToStep,
 }: PreviewExportStepProps) {
   const [page, setPage] = useState(1);
-  const [onlyErrors, setOnlyErrors] = useState(false);
+  const [viewMode, setViewMode] = useState<'all' | 'errors' | 'ignored'>('all');
+  const onlyErrors = viewMode === 'errors';
   const [exportMode, setExportMode] = useState<ExportMode>('fallback');
   const [pretty, setPretty] = useState(true);
 
@@ -147,6 +155,8 @@ export function PreviewExportStep({
         sheet: t.sheet,
         header_row: t.header_row,
         mappings: tableMappings[t.id] ?? [],
+        merge_rules: t.merge_rules,
+        ignore_rules: t.ignore_rules,
       })),
     [selectedTables, tableMappings],
   );
@@ -269,6 +279,8 @@ export function PreviewExportStep({
   const totalRows = preview?.total_rows ?? 0;
   const validRows = preview?.valid_rows ?? 0;
   const invalidRows = preview?.invalid_rows ?? 0;
+  const ignoredCount = preview?.ignored_count ?? 0;
+  const ignoredRows: IgnoredRowInfo[] = preview?.ignored_rows ?? [];
   const filteredTotal = preview?.filtered_total ?? (onlyErrors ? invalidRows : totalRows);
   const pageSize = preview?.page_size ?? DEFAULT_PAGE_SIZE;
   const totalPages = Math.max(1, Math.ceil(filteredTotal / pageSize));
@@ -276,9 +288,49 @@ export function PreviewExportStep({
   const rowMeta: PreviewRowMeta[] = preview?.row_meta ?? [];
   const fieldErrorEntries = Object.entries(preview?.field_error_summary ?? {});
 
-  const handleFilterChange = (nextOnlyErrors: boolean) => {
-    setOnlyErrors(nextOnlyErrors);
+  const handleViewModeChange = (nextMode: 'all' | 'errors' | 'ignored') => {
+    setViewMode(nextMode);
     setPage(1);
+  };
+
+  const handleRestoreManualRow = (item: IgnoredRowInfo) => {
+    if (!onSelectedTablesChange) return;
+    onSelectedTablesChange(
+      selectedTables.map((t) => {
+        if (t.id !== item.table_id) return t;
+        const rules = t.ignore_rules ?? createDefaultIgnoreRules();
+        return {
+          ...t,
+          ignore_rules: {
+            ...rules,
+            manual_rows: rules.manual_rows.filter((r) => r !== item.row_number),
+          },
+        };
+      }),
+    );
+  };
+
+  const handleRemoveColumnRule = (item: IgnoredRowInfo) => {
+    if (!onSelectedTablesChange || !item.rule_column) return;
+    const targetVal = (item.rule_value ?? '').trim().toLowerCase();
+    onSelectedTablesChange(
+      selectedTables.map((t) => {
+        if (t.id !== item.table_id) return t;
+        const rules = t.ignore_rules ?? createDefaultIgnoreRules();
+        return {
+          ...t,
+          ignore_rules: {
+            ...rules,
+            column_rules: rules.column_rules.filter((r) => {
+              if (r.column !== item.rule_column) return true;
+              const isRuleEmpty = r.match_empty || r.value.trim() === '';
+              if (targetVal === '') return !isRuleEmpty;
+              return r.value.trim().toLowerCase() !== targetVal;
+            }),
+          },
+        };
+      }),
+    );
   };
 
   const handleDownloadJson = async () => {
@@ -376,6 +428,17 @@ export function PreviewExportStep({
             {invalidRows} invalid
           </span>
 
+          <span
+            className="inline-flex items-center gap-1 rounded px-2 py-0.5 text-xs font-medium ms-mono"
+            style={{
+              backgroundColor: ignoredCount > 0 ? 'var(--ms-warning-soft)' : 'var(--ms-surface-subtle)',
+              color: ignoredCount > 0 ? 'var(--ms-warning)' : 'var(--ms-fg-muted)',
+            }}
+          >
+            <EyeOff className="h-3.5 w-3.5" aria-hidden="true" />
+            {ignoredCount} ignored
+          </span>
+
           <div
             role="group"
             aria-label="Filter Output Records"
@@ -387,28 +450,41 @@ export function PreviewExportStep({
           >
             <button
               type="button"
-              aria-pressed={!onlyErrors}
-              onClick={() => handleFilterChange(false)}
+              aria-pressed={viewMode === 'all'}
+              onClick={() => handleViewModeChange('all')}
               className="flex items-center gap-1 rounded px-2.5 py-1 text-xs font-medium transition-colors duration-150 cursor-pointer"
               style={{
-                backgroundColor: !onlyErrors ? 'var(--ms-surface)' : 'transparent',
-                color: !onlyErrors ? 'var(--ms-fg)' : 'var(--ms-fg-muted)',
+                backgroundColor: viewMode === 'all' ? 'var(--ms-surface)' : 'transparent',
+                color: viewMode === 'all' ? 'var(--ms-fg)' : 'var(--ms-fg-muted)',
               }}
             >
               All rows
             </button>
             <button
               type="button"
-              aria-pressed={onlyErrors}
-              onClick={() => handleFilterChange(true)}
+              aria-pressed={viewMode === 'errors'}
+              onClick={() => handleViewModeChange('errors')}
               className="flex items-center gap-1 rounded px-2.5 py-1 text-xs font-medium transition-colors duration-150 cursor-pointer"
               style={{
-                backgroundColor: onlyErrors ? 'var(--ms-surface)' : 'transparent',
-                color: onlyErrors ? 'var(--ms-danger)' : 'var(--ms-fg-muted)',
+                backgroundColor: viewMode === 'errors' ? 'var(--ms-surface)' : 'transparent',
+                color: viewMode === 'errors' ? 'var(--ms-danger)' : 'var(--ms-fg-muted)',
               }}
             >
               <Filter className="h-3 w-3" aria-hidden="true" />
               Invalid rows only
+            </button>
+            <button
+              type="button"
+              aria-pressed={viewMode === 'ignored'}
+              onClick={() => handleViewModeChange('ignored')}
+              className="flex items-center gap-1 rounded px-2.5 py-1 text-xs font-medium transition-colors duration-150 cursor-pointer"
+              style={{
+                backgroundColor: viewMode === 'ignored' ? 'var(--ms-surface)' : 'transparent',
+                color: viewMode === 'ignored' ? 'var(--ms-warning)' : 'var(--ms-fg-muted)',
+              }}
+            >
+              <EyeOff className="h-3 w-3" aria-hidden="true" />
+              Ignored rows ({ignoredCount})
             </button>
           </div>
         </div>
@@ -605,7 +681,145 @@ export function PreviewExportStep({
           </div>
 
           <div className="min-h-0 flex-1 overflow-auto">
-            {loading && !preview ? (
+            {viewMode === 'ignored' ? (
+              ignoredRows.length === 0 ? (
+                <div
+                  className="flex h-40 items-center justify-center text-xs"
+                  style={{ color: 'var(--ms-fg-muted)' }}
+                >
+                  No rows were ignored across the selected Source Tables.
+                </div>
+              ) : (
+                <table className="w-full border-collapse text-left text-xs">
+                  <thead className="sticky top-0 z-10">
+                    <tr
+                      style={{
+                        backgroundColor: 'var(--ms-surface-subtle)',
+                        borderBottom: '1px solid var(--ms-border)',
+                      }}
+                    >
+                      <th
+                        className="whitespace-nowrap border-r px-3 py-2 font-semibold"
+                        style={{ borderColor: 'var(--ms-border)', color: 'var(--ms-fg-muted)' }}
+                      >
+                        Source
+                      </th>
+                      <th
+                        className="whitespace-nowrap border-r px-3 py-2 font-semibold"
+                        style={{ borderColor: 'var(--ms-border)', color: 'var(--ms-fg-muted)' }}
+                      >
+                        Reason
+                      </th>
+                      <th
+                        className="whitespace-nowrap border-r px-3 py-2 font-semibold"
+                        style={{ borderColor: 'var(--ms-border)', color: 'var(--ms-fg-muted)' }}
+                      >
+                        Raw Values
+                      </th>
+                      <th
+                        className="whitespace-nowrap px-3 py-2 text-right font-semibold"
+                        style={{ color: 'var(--ms-fg-muted)' }}
+                      >
+                        Action
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {ignoredRows.map((item) => {
+                      const tableObj = selectedTables.find((t) => t.id === item.table_id);
+                      const isExplicitManual =
+                        item.reason_type === 'manual' &&
+                        Boolean(tableObj?.ignore_rules?.manual_rows.includes(item.row_number));
+                      const rawSummary =
+                        Object.entries(item.raw_values)
+                          .filter(([, v]) => v !== null && v !== undefined && String(v).trim() !== '')
+                          .map(([k, v]) => `${k}: ${String(v)}`)
+                          .join(' · ') || '(blank row)';
+                      return (
+                        <tr
+                          key={`${item.table_id}-${item.row_number}`}
+                          className="border-b"
+                          style={{
+                            borderColor: 'var(--ms-border)',
+                            backgroundColor: 'var(--ms-surface)',
+                          }}
+                        >
+                          <td
+                            className="ms-mono whitespace-nowrap border-r px-3 py-2"
+                            style={{ borderColor: 'var(--ms-border)', color: 'var(--ms-fg-muted)' }}
+                          >
+                            {item.sheet} #{item.row_number}
+                          </td>
+                          <td
+                            className="whitespace-nowrap border-r px-3 py-2"
+                            style={{ borderColor: 'var(--ms-border)' }}
+                          >
+                            <span
+                              className="inline-flex items-center rounded px-2 py-0.5 text-[11px] font-medium"
+                              style={{
+                                backgroundColor:
+                                  item.reason_type === 'column_rule'
+                                    ? 'var(--ms-warning-soft)'
+                                    : item.reason_type === 'horizontal_merge'
+                                      ? 'var(--ms-danger-soft)'
+                                      : 'var(--ms-surface-subtle)',
+                                color:
+                                  item.reason_type === 'column_rule'
+                                    ? 'var(--ms-warning)'
+                                    : item.reason_type === 'horizontal_merge'
+                                      ? 'var(--ms-danger)'
+                                      : 'var(--ms-fg-muted)',
+                              }}
+                            >
+                              {item.reason_label}
+                            </span>
+                          </td>
+                          <td
+                            className="ms-mono max-w-md truncate border-r px-3 py-2"
+                            style={{ borderColor: 'var(--ms-border)', color: 'var(--ms-fg)' }}
+                            title={rawSummary}
+                          >
+                            {rawSummary}
+                          </td>
+                          <td className="whitespace-nowrap px-3 py-2 text-right">
+                            {isExplicitManual && onSelectedTablesChange && (
+                              <button
+                                type="button"
+                                onClick={() => handleRestoreManualRow(item)}
+                                className="inline-flex items-center gap-1 rounded border px-2 py-1 text-[11px] font-medium cursor-pointer"
+                                style={{
+                                  borderColor: 'var(--ms-border-strong)',
+                                  backgroundColor: 'var(--ms-surface-subtle)',
+                                  color: 'var(--ms-fg)',
+                                }}
+                              >
+                                <RotateCcw className="h-3 w-3" aria-hidden="true" />
+                                <span>Restore row</span>
+                              </button>
+                            )}
+                            {item.reason_type === 'column_rule' && onSelectedTablesChange && (
+                              <button
+                                type="button"
+                                onClick={() => handleRemoveColumnRule(item)}
+                                className="inline-flex items-center gap-1 rounded border px-2 py-1 text-[11px] font-medium cursor-pointer"
+                                style={{
+                                  borderColor: 'var(--ms-warning)',
+                                  backgroundColor: 'var(--ms-warning-soft)',
+                                  color: 'var(--ms-warning)',
+                                }}
+                              >
+                                <X className="h-3 w-3" aria-hidden="true" />
+                                <span>Remove rule</span>
+                              </button>
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              )
+            ) : loading && !preview ? (
               <div
                 className="flex h-40 items-center justify-center gap-2 text-xs"
                 style={{ color: 'var(--ms-fg-muted)' }}
