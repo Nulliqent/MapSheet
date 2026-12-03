@@ -11,7 +11,10 @@ from openpyxl import Workbook
 from backend.app.main import create_app
 
 
-def make_xlsx_bytes(sheets: dict[str, list[list[object]]]) -> bytes:
+def make_xlsx_bytes(
+    sheets: dict[str, list[list[object]]],
+    merges: dict[str, list[str]] | None = None,
+) -> bytes:
     wb = Workbook()
     first = True
     for name, rows in sheets.items():
@@ -21,6 +24,9 @@ def make_xlsx_bytes(sheets: dict[str, list[list[object]]]) -> bytes:
             first = False
         for row in rows:
             ws.append(row)
+        if merges and name in merges:
+            for cell_range in merges[name]:
+                ws.merge_cells(cell_range)
     buf = io.BytesIO()
     wb.save(buf)
     wb.close()
@@ -202,4 +208,160 @@ def test_ttl_expiry_purges_stale_uploads_automatically(tmp_path: Path) -> None:
     preview_res = client.get(f"/api/uploads/{upload_id}/sheets/Sheet1/preview")
     assert preview_res.status_code == 404
     assert not stored_file.exists()
+
+
+def test_sheet_preview_pagination_beyond_first_page_and_bounds_validation(tmp_path: Path) -> None:
+    client = make_client(tmp_path)
+
+    rows: list[list[object]] = [["SKU", "Name"]]
+    for idx in range(1, 75):
+        rows.append([f"SKU-{idx:03d}", f"Product {idx}"])
+
+    content = make_xlsx_bytes({"Inventory": rows})
+    upload_res = client.post(
+        "/api/uploads",
+        files={"file": ("large.xlsx", content, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")},
+    )
+    assert upload_res.status_code == 201
+    upload_id = upload_res.json()["upload_id"]
+
+    # Default pagination: page=1, page_size=50
+    page1_res = client.get(f"/api/uploads/{upload_id}/sheets/Inventory/preview")
+    assert page1_res.status_code == 200
+    page1 = page1_res.json()
+    assert page1["page"] == 1
+    assert page1["page_size"] == 50
+    assert page1["total_sheet_rows"] == 75
+    assert page1["total_rows"] == 74
+    assert page1["merged_regions"] == []
+    assert len(page1["raw_rows"]) == 50
+    assert page1["raw_rows"][0]["row_number"] == 1
+    assert page1["raw_rows"][-1]["row_number"] == 50
+
+    # Page 2 returns remaining 25 rows (51..75)
+    page2_res = client.get(f"/api/uploads/{upload_id}/sheets/Inventory/preview?page=2&page_size=50")
+    assert page2_res.status_code == 200
+    page2 = page2_res.json()
+    assert page2["page"] == 2
+    assert page2["page_size"] == 50
+    assert page2["total_sheet_rows"] == 75
+    assert page2["total_rows"] == 74
+    assert len(page2["raw_rows"]) == 25
+    assert page2["raw_rows"][0] == {"row_number": 51, "cells": ["SKU-050", "Product 50"]}
+    assert page2["raw_rows"][-1] == {"row_number": 75, "cells": ["SKU-074", "Product 74"]}
+
+    # Custom page_size=20, page=3 returns rows 41..60
+    custom_res = client.get(f"/api/uploads/{upload_id}/sheets/Inventory/preview?page=3&page_size=20")
+    assert custom_res.status_code == 200
+    custom = custom_res.json()
+    assert custom["page"] == 3
+    assert custom["page_size"] == 20
+    assert len(custom["raw_rows"]) == 20
+    assert custom["raw_rows"][0]["row_number"] == 41
+    assert custom["raw_rows"][-1]["row_number"] == 60
+
+    # Beyond last page returns empty raw_rows cleanly
+    beyond_res = client.get(f"/api/uploads/{upload_id}/sheets/Inventory/preview?page=10&page_size=50")
+    assert beyond_res.status_code == 200
+    beyond = beyond_res.json()
+    assert beyond["raw_rows"] == []
+    assert beyond["total_sheet_rows"] == 75
+    assert beyond["page"] == 10
+
+    # Validation bounds: page_size > 200 or page < 1 rejected with 422
+    assert client.get(f"/api/uploads/{upload_id}/sheets/Inventory/preview?page_size=201").status_code == 422
+    assert client.get(f"/api/uploads/{upload_id}/sheets/Inventory/preview?page=0").status_code == 422
+
+
+def test_sheet_preview_detects_merged_regions_excludes_above_header_and_reevaluates_on_header_change(
+    tmp_path: Path,
+) -> None:
+    client = make_client(tmp_path)
+
+    content = make_xlsx_bytes(
+        {
+            "Regional": [
+                ["Q4 Regional Catalog", None, None, None],  # Row 1: merged A1:D1
+                ["Prepared by Ops", None, None, None],      # Row 2: merged A2:D2
+                ["Region", "SKU", "Notes", "Extra"],        # Row 3: actual header row
+                ["EMEA", "PRD-1", "Standard", "A"],         # Row 4: vertical merge A4:A6 anchor
+                [None, "PRD-2", "Standard", "B"],           # Row 5: non-anchor (remains None)
+                [None, "PRD-3", "Standard", "C"],           # Row 6: non-anchor (remains None)
+                ["--- APAC Section ---", None, None, None], # Row 7: horizontal merge A7:D7
+                ["APAC", "PRD-4", "Hold", None],            # Row 8: block merge C8:D9 anchor
+                ["APAC", "PRD-5", None, None],              # Row 9: block merge non-anchor
+            ]
+        },
+        merges={
+            "Regional": [
+                "A1:D1",
+                "A2:D2",
+                "A4:A6",
+                "A7:D7",
+                "C8:D9",
+            ]
+        },
+    )
+
+    upload_res = client.post(
+        "/api/uploads",
+        files={"file": ("regional.xlsx", content, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")},
+    )
+    assert upload_res.status_code == 201
+    upload_id = upload_res.json()["upload_id"]
+
+    # With header_row=3: A1:D1 and A2:D2 (max_row <= 3) are excluded;
+    # A4:A6 (vertical), A7:D7 (horizontal), and C8:D9 (block) are detected
+    res_h3 = client.get(f"/api/uploads/{upload_id}/sheets/Regional/preview?header_row=3")
+    assert res_h3.status_code == 200
+    body_h3 = res_h3.json()
+    assert body_h3["headers"] == ["Region", "SKU", "Notes", "Extra"]
+    assert body_h3["merged_regions"] == [
+        {
+            "id": "A4:A6",
+            "min_row": 4,
+            "max_row": 6,
+            "min_col": 1,
+            "max_col": 1,
+            "direction": "vertical",
+            "anchor_value": "EMEA",
+            "column_header": "Region",
+        },
+        {
+            "id": "A7:D7",
+            "min_row": 7,
+            "max_row": 7,
+            "min_col": 1,
+            "max_col": 4,
+            "direction": "horizontal",
+            "anchor_value": "--- APAC Section ---",
+            "column_header": "Region",
+        },
+        {
+            "id": "C8:D9",
+            "min_row": 8,
+            "max_row": 9,
+            "min_col": 3,
+            "max_col": 4,
+            "direction": "block",
+            "anchor_value": "Hold",
+            "column_header": "Notes",
+        },
+    ]
+    # Non-anchor cells in raw_rows must NOT be silently filled
+    row5 = next(r for r in body_h3["raw_rows"] if r["row_number"] == 5)
+    assert row5["cells"][0] is None
+
+    # Re-evaluate with header_row=1: A1:D1 excluded (max_row == 1), A2:D2 now included
+    res_h1 = client.get(f"/api/uploads/{upload_id}/sheets/Regional/preview?header_row=1")
+    assert res_h1.status_code == 200
+    region_ids_h1 = [r["id"] for r in res_h1.json()["merged_regions"]]
+    assert region_ids_h1 == ["A2:D2", "A4:A6", "A7:D7", "C8:D9"]
+
+    # Re-evaluate with header_row=6: A1:D1, A2:D2, and A4:A6 (max_row == 6) are all excluded
+    res_h6 = client.get(f"/api/uploads/{upload_id}/sheets/Regional/preview?header_row=6")
+    assert res_h6.status_code == 200
+    region_ids_h6 = [r["id"] for r in res_h6.json()["merged_regions"]]
+    assert region_ids_h6 == ["A7:D7", "C8:D9"]
+
 

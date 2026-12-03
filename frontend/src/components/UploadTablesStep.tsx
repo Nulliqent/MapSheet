@@ -4,8 +4,6 @@ import {
   AlertTriangle,
   Ban,
   CheckCircle2,
-  ChevronLeft,
-  ChevronRight,
   Eye,
   EyeOff,
   FileSpreadsheet,
@@ -35,6 +33,7 @@ import {
   normalizeCellText,
 } from '../utils/tableCleanup';
 import { MergeConfirmationBanner } from './MergeConfirmationBanner';
+import { TablePaginationBar } from './TablePaginationBar';
 
 interface UploadTablesStepProps {
   selectedSchemaId?: string | null;
@@ -479,7 +478,8 @@ export function UploadTablesStep({
   const handleHeaderRowChange = (nextRow: number) => {
     if (!focused || Number.isNaN(nextRow) || nextRow < 1) return;
     setHeaderRowInput(String(nextRow));
-    void loadPreview(focused, nextRow, page);
+    setPage(1);
+    void loadPreview(focused, nextRow, 1);
   };
 
   const handlePageChange = (nextPage: number) => {
@@ -1096,7 +1096,7 @@ export function UploadTablesStep({
                             setHeaderRowInput(e.target.value);
                             const parsed = Number.parseInt(e.target.value, 10);
                             if (!Number.isNaN(parsed) && parsed >= 1) {
-                              void loadPreview(focused, parsed, page);
+                              handleHeaderRowChange(parsed);
                             }
                           }}
                           className="ms-mono w-20 rounded border px-2 py-1 text-xs font-semibold"
@@ -1625,51 +1625,15 @@ export function UploadTablesStep({
 
                   {/* Pagination Footer */}
                   {preview && totalSheetRows > PREVIEW_PAGE_SIZE && (
-                    <div
-                      className="flex items-center justify-between border-t px-4 py-2 text-xs"
-                      style={{
-                        backgroundColor: 'var(--ms-surface-subtle)',
-                        borderColor: 'var(--ms-border)',
-                        color: 'var(--ms-fg-muted)',
-                      }}
-                    >
-                      <span className="ms-mono">
-                        Rows {pageStartRow}–{pageEndRow} of {totalSheetRows}
-                      </span>
-                      <div className="flex items-center gap-2">
-                        <button
-                          type="button"
-                          disabled={page <= 1 || loadingPreview}
-                          onClick={() => handlePageChange(page - 1)}
-                          className="flex items-center gap-1 rounded border px-2 py-1 text-xs font-medium disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
-                          style={{
-                            borderColor: 'var(--ms-border-strong)',
-                            backgroundColor: 'var(--ms-surface)',
-                            color: 'var(--ms-fg)',
-                          }}
-                        >
-                          <ChevronLeft className="h-3.5 w-3.5" aria-hidden="true" />
-                          <span>Prev</span>
-                        </button>
-                        <span className="ms-mono text-[11px]">
-                          Page {page} / {totalPages}
-                        </span>
-                        <button
-                          type="button"
-                          disabled={page >= totalPages || loadingPreview}
-                          onClick={() => handlePageChange(page + 1)}
-                          className="flex items-center gap-1 rounded border px-2 py-1 text-xs font-medium disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
-                          style={{
-                            borderColor: 'var(--ms-border-strong)',
-                            backgroundColor: 'var(--ms-surface)',
-                            color: 'var(--ms-fg)',
-                          }}
-                        >
-                          <span>Next</span>
-                          <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
-                        </button>
-                      </div>
-                    </div>
+                    <TablePaginationBar
+                      page={page}
+                      totalPages={totalPages}
+                      startRow={pageStartRow}
+                      endRow={pageEndRow}
+                      totalRows={totalSheetRows}
+                      disabled={loadingPreview}
+                      onPageChange={handlePageChange}
+                    />
                   )}
                 </section>
               )}
