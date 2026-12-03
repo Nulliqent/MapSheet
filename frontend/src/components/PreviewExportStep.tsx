@@ -11,9 +11,7 @@ import {
   FileJson2,
   Filter,
   Loader2,
-  RotateCcw,
   Table2,
-  X,
 } from 'lucide-react';
 import { apiClient } from '../api/client';
 import type {
@@ -29,6 +27,7 @@ import type {
   WorkspaceStep,
 } from '../types/domain';
 import { createDefaultIgnoreRules } from '../utils/tableCleanup';
+import { Step4IgnoredRowsTable } from './Step4IgnoredRowsTable';
 
 interface PreviewExportStepProps {
   schema: TargetSchema | null;
@@ -615,9 +614,9 @@ export function PreviewExportStep({
 
       {/* Main Split Workspace: Output Records Table + Live JSON Preview */}
       <div className="grid min-h-0 flex-1 grid-cols-1 lg:grid-cols-12">
-        {/* Left Pane: Paginated Output Records Table */}
+        {/* Left Pane: Paginated Output Records Table or Ignored Rows Audit Table */}
         <section
-          aria-label="Output Records table"
+          aria-label={viewMode === 'ignored' ? 'Ignored Rows table' : 'Output Records table'}
           className="flex min-h-0 flex-col border-r lg:col-span-7"
           style={{
             borderColor: 'var(--ms-border)',
@@ -632,193 +631,75 @@ export function PreviewExportStep({
             }}
           >
             <div className="flex items-center gap-2">
-              <Table2 className="h-4 w-4" style={{ color: 'var(--ms-primary)' }} aria-hidden="true" />
+              {viewMode === 'ignored' ? (
+                <EyeOff className="h-4 w-4" style={{ color: 'var(--ms-warning)' }} aria-hidden="true" />
+              ) : (
+                <Table2 className="h-4 w-4" style={{ color: 'var(--ms-primary)' }} aria-hidden="true" />
+              )}
               <h2 className="text-xs font-semibold uppercase tracking-wide" style={{ color: 'var(--ms-fg)' }}>
-                Output Records
+                {viewMode === 'ignored' ? 'Ignored Rows' : 'Output Records'}
               </h2>
               <span className="ms-mono text-xs" style={{ color: 'var(--ms-fg-muted)' }}>
-                {filteredTotal === 0
-                  ? '0 records'
-                  : `Showing ${startIndex}–${endIndex} of ${filteredTotal}`}
+                {viewMode === 'ignored'
+                  ? ignoredCount > ignoredRows.length
+                    ? `Showing ${ignoredRows.length} of ${ignoredCount} ignored rows`
+                    : `${ignoredCount} ignored ${ignoredCount === 1 ? 'row' : 'rows'}`
+                  : filteredTotal === 0
+                    ? '0 records'
+                    : `Showing ${startIndex}–${endIndex} of ${filteredTotal}`}
               </span>
             </div>
 
-            <div className="flex items-center gap-1.5">
-              <button
-                type="button"
-                aria-label="Previous page"
-                disabled={page <= 1 || loading}
-                onClick={() => setPage((p) => Math.max(1, p - 1))}
-                className="flex items-center gap-1 rounded border px-2 py-1 text-xs font-medium cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
-                style={{
-                  borderColor: 'var(--ms-border)',
-                  backgroundColor: 'var(--ms-surface)',
-                  color: 'var(--ms-fg)',
-                }}
-              >
-                <ChevronLeft className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>Prev</span>
-              </button>
-              <span className="ms-mono px-1.5 text-xs" style={{ color: 'var(--ms-fg-muted)' }}>
-                Page {page} of {totalPages}
-              </span>
-              <button
-                type="button"
-                aria-label="Next page"
-                disabled={page >= totalPages || loading}
-                onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-                className="flex items-center gap-1 rounded border px-2 py-1 text-xs font-medium cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
-                style={{
-                  borderColor: 'var(--ms-border)',
-                  backgroundColor: 'var(--ms-surface)',
-                  color: 'var(--ms-fg)',
-                }}
-              >
-                <span>Next</span>
-                <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
-              </button>
-            </div>
+            {viewMode !== 'ignored' && (
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  aria-label="Previous page"
+                  disabled={page <= 1 || loading}
+                  onClick={() => setPage((p) => Math.max(1, p - 1))}
+                  className="flex items-center gap-1 rounded border px-2 py-1 text-xs font-medium cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                  style={{
+                    borderColor: 'var(--ms-border)',
+                    backgroundColor: 'var(--ms-surface)',
+                    color: 'var(--ms-fg)',
+                  }}
+                >
+                  <ChevronLeft className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Prev</span>
+                </button>
+                <span className="ms-mono px-1.5 text-xs" style={{ color: 'var(--ms-fg-muted)' }}>
+                  Page {page} of {totalPages}
+                </span>
+                <button
+                  type="button"
+                  aria-label="Next page"
+                  disabled={page >= totalPages || loading}
+                  onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                  className="flex items-center gap-1 rounded border px-2 py-1 text-xs font-medium cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                  style={{
+                    borderColor: 'var(--ms-border)',
+                    backgroundColor: 'var(--ms-surface)',
+                    color: 'var(--ms-fg)',
+                  }}
+                >
+                  <span>Next</span>
+                  <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
+                </button>
+              </div>
+            )}
           </div>
 
           <div className="min-h-0 flex-1 overflow-auto">
             {viewMode === 'ignored' ? (
-              ignoredRows.length === 0 ? (
-                <div
-                  className="flex h-40 items-center justify-center text-xs"
-                  style={{ color: 'var(--ms-fg-muted)' }}
-                >
-                  No rows were ignored across the selected Source Tables.
-                </div>
-              ) : (
-                <table className="w-full border-collapse text-left text-xs">
-                  <thead className="sticky top-0 z-10">
-                    <tr
-                      style={{
-                        backgroundColor: 'var(--ms-surface-subtle)',
-                        borderBottom: '1px solid var(--ms-border)',
-                      }}
-                    >
-                      <th
-                        className="whitespace-nowrap border-r px-3 py-2 font-semibold"
-                        style={{ borderColor: 'var(--ms-border)', color: 'var(--ms-fg-muted)' }}
-                      >
-                        Source
-                      </th>
-                      <th
-                        className="whitespace-nowrap border-r px-3 py-2 font-semibold"
-                        style={{ borderColor: 'var(--ms-border)', color: 'var(--ms-fg-muted)' }}
-                      >
-                        Reason
-                      </th>
-                      <th
-                        className="whitespace-nowrap border-r px-3 py-2 font-semibold"
-                        style={{ borderColor: 'var(--ms-border)', color: 'var(--ms-fg-muted)' }}
-                      >
-                        Raw Values
-                      </th>
-                      <th
-                        className="whitespace-nowrap px-3 py-2 text-right font-semibold"
-                        style={{ color: 'var(--ms-fg-muted)' }}
-                      >
-                        Action
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {ignoredRows.map((item) => {
-                      const tableObj = selectedTables.find((t) => t.id === item.table_id);
-                      const isExplicitManual =
-                        item.reason_type === 'manual' &&
-                        Boolean(tableObj?.ignore_rules?.manual_rows.includes(item.row_number));
-                      const rawSummary =
-                        Object.entries(item.raw_values)
-                          .filter(([, v]) => v !== null && v !== undefined && String(v).trim() !== '')
-                          .map(([k, v]) => `${k}: ${String(v)}`)
-                          .join(' · ') || '(blank row)';
-                      return (
-                        <tr
-                          key={`${item.table_id}-${item.row_number}`}
-                          className="border-b"
-                          style={{
-                            borderColor: 'var(--ms-border)',
-                            backgroundColor: 'var(--ms-surface)',
-                          }}
-                        >
-                          <td
-                            className="ms-mono whitespace-nowrap border-r px-3 py-2"
-                            style={{ borderColor: 'var(--ms-border)', color: 'var(--ms-fg-muted)' }}
-                          >
-                            {item.sheet} #{item.row_number}
-                          </td>
-                          <td
-                            className="whitespace-nowrap border-r px-3 py-2"
-                            style={{ borderColor: 'var(--ms-border)' }}
-                          >
-                            <span
-                              className="inline-flex items-center rounded px-2 py-0.5 text-[11px] font-medium"
-                              style={{
-                                backgroundColor:
-                                  item.reason_type === 'column_rule'
-                                    ? 'var(--ms-warning-soft)'
-                                    : item.reason_type === 'horizontal_merge'
-                                      ? 'var(--ms-danger-soft)'
-                                      : 'var(--ms-surface-subtle)',
-                                color:
-                                  item.reason_type === 'column_rule'
-                                    ? 'var(--ms-warning)'
-                                    : item.reason_type === 'horizontal_merge'
-                                      ? 'var(--ms-danger)'
-                                      : 'var(--ms-fg-muted)',
-                              }}
-                            >
-                              {item.reason_label}
-                            </span>
-                          </td>
-                          <td
-                            className="ms-mono max-w-md truncate border-r px-3 py-2"
-                            style={{ borderColor: 'var(--ms-border)', color: 'var(--ms-fg)' }}
-                            title={rawSummary}
-                          >
-                            {rawSummary}
-                          </td>
-                          <td className="whitespace-nowrap px-3 py-2 text-right">
-                            {isExplicitManual && onSelectedTablesChange && (
-                              <button
-                                type="button"
-                                onClick={() => handleRestoreManualRow(item)}
-                                className="inline-flex items-center gap-1 rounded border px-2 py-1 text-[11px] font-medium cursor-pointer"
-                                style={{
-                                  borderColor: 'var(--ms-border-strong)',
-                                  backgroundColor: 'var(--ms-surface-subtle)',
-                                  color: 'var(--ms-fg)',
-                                }}
-                              >
-                                <RotateCcw className="h-3 w-3" aria-hidden="true" />
-                                <span>Restore row</span>
-                              </button>
-                            )}
-                            {item.reason_type === 'column_rule' && onSelectedTablesChange && (
-                              <button
-                                type="button"
-                                onClick={() => handleRemoveColumnRule(item)}
-                                className="inline-flex items-center gap-1 rounded border px-2 py-1 text-[11px] font-medium cursor-pointer"
-                                style={{
-                                  borderColor: 'var(--ms-warning)',
-                                  backgroundColor: 'var(--ms-warning-soft)',
-                                  color: 'var(--ms-warning)',
-                                }}
-                              >
-                                <X className="h-3 w-3" aria-hidden="true" />
-                                <span>Remove rule</span>
-                              </button>
-                            )}
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              )
+              <Step4IgnoredRowsTable
+                ignoredRows={ignoredRows}
+                canRestoreManualRow={(item) => {
+                  const tableObj = selectedTables.find((t) => t.id === item.table_id);
+                  return Boolean(tableObj?.ignore_rules?.manual_rows.includes(item.row_number));
+                }}
+                onRestoreManualRow={onSelectedTablesChange ? handleRestoreManualRow : undefined}
+                onRemoveColumnRule={onSelectedTablesChange ? handleRemoveColumnRule : undefined}
+              />
             ) : loading && !preview ? (
               <div
                 className="flex h-40 items-center justify-center gap-2 text-xs"
