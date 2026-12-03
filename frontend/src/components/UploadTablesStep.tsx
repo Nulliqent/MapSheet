@@ -1,8 +1,7 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
   AlertTriangle,
-  Ban,
   CheckCircle2,
   EyeOff,
   FileSpreadsheet,
@@ -30,6 +29,7 @@ import {
   evaluatePreviewRows,
   normalizeCellText,
 } from '../utils/tableCleanup';
+import { CellCleanupPopover } from './CellCleanupPopover';
 import { MergeConfirmationBanner } from './MergeConfirmationBanner';
 import { RowIgnoreToolbar } from './RowIgnoreToolbar';
 import { TablePaginationBar } from './TablePaginationBar';
@@ -130,7 +130,6 @@ export function UploadTablesStep({
   const [notice, setNotice] = useState<string | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
-  const popoverRef = useRef<HTMLDivElement | null>(null);
   const selectedTablesRef = useRef(selectedTables);
   selectedTablesRef.current = selectedTables;
   const appliedProfileTablesRef = useRef<Set<string>>(new Set());
@@ -159,24 +158,9 @@ export function UploadTablesStep({
     onSelectedTablesChange(next);
   };
 
-  // Dismiss cell popover on Escape or outside click
-  useEffect(() => {
-    if (!cellPopover) return;
-    const handleKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setCellPopover(null);
-    };
-    const handlePointer = (e: MouseEvent) => {
-      if (popoverRef.current && !popoverRef.current.contains(e.target as Node)) {
-        setCellPopover(null);
-      }
-    };
-    window.addEventListener('keydown', handleKey);
-    window.addEventListener('mousedown', handlePointer);
-    return () => {
-      window.removeEventListener('keydown', handleKey);
-      window.removeEventListener('mousedown', handlePointer);
-    };
-  }, [cellPopover]);
+  const handleClosePopover = useCallback(() => {
+    setCellPopover(null);
+  }, []);
 
   const loadPreview = async (
     target: FocusedSheet,
@@ -1559,118 +1543,20 @@ export function UploadTablesStep({
 
       {/* Fixed-position Cell Action Popover (escapes overflow containers cleanly) */}
       {cellPopover && popoverRuleInfo && (
-        <div
-          ref={popoverRef}
-          role="dialog"
-          aria-label="Cell cleanup actions"
-          className="fixed z-50 w-72 rounded-md border p-3 shadow-lg"
-          style={{
-            top: cellPopover.top,
-            left: cellPopover.left,
-            backgroundColor: 'var(--ms-surface)',
-            borderColor: 'var(--ms-border-strong)',
-            color: 'var(--ms-fg)',
-          }}
-        >
-          <div className="mb-2 flex items-start justify-between gap-2">
-            <div className="min-w-0">
-              <div className="text-[11px] font-semibold uppercase tracking-wider" style={{ color: 'var(--ms-fg-muted)' }}>
-                Row {cellPopover.rowNumber} · {cellPopover.columnHeader}
-              </div>
-              <div className="ms-mono mt-0.5 truncate text-xs font-semibold" style={{ color: 'var(--ms-fg)' }}>
-                {popoverRuleInfo.displayValue}
-              </div>
-            </div>
-            <button
-              type="button"
-              onClick={() => setCellPopover(null)}
-              aria-label="Close cell menu"
-              className="rounded p-0.5 cursor-pointer"
-              style={{ color: 'var(--ms-fg-muted)' }}
-            >
-              <X className="h-3.5 w-3.5" aria-hidden="true" />
-            </button>
-          </div>
-
-          <div className="space-y-1.5">
-            <button
-              type="button"
-              onClick={() => {
-                handleToggleColumnRule(popoverRuleInfo.candidateRule);
-                setCellPopover(null);
-              }}
-              className="flex w-full items-center justify-between gap-2 rounded border px-2.5 py-1.5 text-left text-xs font-medium transition-colors duration-150 cursor-pointer"
-              style={{
-                backgroundColor: popoverRuleInfo.isActive
-                  ? 'var(--ms-danger-soft)'
-                  : 'var(--ms-warning-soft)',
-                borderColor: popoverRuleInfo.isActive ? 'var(--ms-danger)' : 'var(--ms-warning)',
-                color: popoverRuleInfo.isActive ? 'var(--ms-danger)' : 'var(--ms-warning)',
-              }}
-            >
-              <span className="flex items-center gap-1.5 truncate">
-                <Ban className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                <span className="truncate">
-                  {popoverRuleInfo.isActive ? 'Remove ignore rule' : 'Ignore matching rows'}
-                </span>
-              </span>
-              <span className="ms-mono shrink-0 text-[10px] font-semibold">
-                {popoverRuleInfo.matchingCount}r
-              </span>
-            </button>
-
-            {cellPopover.region && (
-              <div
-                className="rounded border p-2"
-                style={{
-                  backgroundColor: 'var(--ms-ground)',
-                  borderColor: 'var(--ms-border)',
-                }}
-              >
-                <div className="mb-1.5 flex items-center justify-between text-[10px] font-semibold uppercase" style={{ color: 'var(--ms-fg-muted)' }}>
-                  <span>Merged Region {cellPopover.region.id}</span>
-                  <span>{cellPopover.region.direction}</span>
-                </div>
-                <div className="grid grid-cols-3 gap-1">
-                  {(['fill', 'keep_blank', 'ignore_row'] as const).map((action) => (
-                    <button
-                      key={action}
-                      type="button"
-                      onClick={() => {
-                        handleRegionOverrideFromPopover(cellPopover.region!.id, action);
-                        setCellPopover(null);
-                      }}
-                      className="rounded border px-1.5 py-1 text-[10px] font-medium cursor-pointer"
-                      style={{
-                        borderColor: 'var(--ms-border-strong)',
-                        backgroundColor: 'var(--ms-surface)',
-                        color: 'var(--ms-fg)',
-                      }}
-                    >
-                      {action === 'fill' ? 'Fill' : action === 'keep_blank' ? 'Blank' : 'Ignore'}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )}
-
-            <button
-              type="button"
-              onClick={() => {
-                handleHeaderRowChange(cellPopover.rowNumber);
-                setCellPopover(null);
-              }}
-              className="flex w-full items-center justify-between rounded border px-2.5 py-1.5 text-xs transition-colors duration-150 cursor-pointer"
-              style={{
-                borderColor: 'var(--ms-border)',
-                backgroundColor: 'var(--ms-ground)',
-                color: 'var(--ms-fg-muted)',
-              }}
-            >
-              <span>Set row {cellPopover.rowNumber} as Header Row</span>
-            </button>
-          </div>
-        </div>
+        <CellCleanupPopover
+          rowNumber={cellPopover.rowNumber}
+          columnHeader={cellPopover.columnHeader}
+          displayValue={popoverRuleInfo.displayValue}
+          isRuleActive={popoverRuleInfo.isActive}
+          matchingCount={popoverRuleInfo.matchingCount}
+          region={cellPopover.region}
+          top={cellPopover.top}
+          left={cellPopover.left}
+          onToggleColumnRule={() => handleToggleColumnRule(popoverRuleInfo.candidateRule)}
+          onRegionOverride={handleRegionOverrideFromPopover}
+          onSetHeaderRow={handleHeaderRowChange}
+          onClose={handleClosePopover}
+        />
       )}
     </div>
   );
