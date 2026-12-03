@@ -4,3 +4,17 @@
 - **Architecture & boundaries**: Read [docs/ARCHITECTURE.md](./docs/ARCHITECTURE.md) before adding or modifying modules, API routes, storage, or Docker config; update it in the same change whenever those boundaries shift.
 - **Decision history**: Check [docs/adr/](./docs/adr/) before altering runtime, Excel processing, or persistence choices; supersede the ADR when a decision changes.
 - **Product & UI design**: Read [PRODUCT.md](./PRODUCT.md) and [.impeccable/surfaces/workspace.md](./.impeccable/surfaces/workspace.md) before building or editing frontend UI; write `DESIGN.md` from the finished build.
+
+## Agent skills
+
+### Issue tracker
+
+Issues and specs are tracked in GitHub Issues (`Nulliqent/Wrangler`) via the `gh` CLI. See `docs/agents/issue-tracker.md`.
+
+### Triage labels
+
+Default five-role vocabulary (`needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`). See `docs/agents/triage-labels.md`.
+
+### Domain docs
+
+Single-context layout (`GLOSSARY.md` and `docs/adr/` at the repo root). See `docs/agents/domain.md`.
