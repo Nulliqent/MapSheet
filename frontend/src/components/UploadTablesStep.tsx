@@ -32,6 +32,7 @@ import {
 import { CellCleanupPopover } from './CellCleanupPopover';
 import { MergeConfirmationBanner } from './MergeConfirmationBanner';
 import { RowIgnoreToolbar } from './RowIgnoreToolbar';
+import { Step2IgnoredRowsTable } from './Step2IgnoredRowsTable';
 import { TablePaginationBar } from './TablePaginationBar';
 
 interface UploadTablesStepProps {
@@ -1417,126 +1418,12 @@ export function UploadTablesStep({
                   ) : (
                     /* Tab 2: Dedicated Ignored Rows Preview in Step 2 */
                     <div className="overflow-x-auto">
-                      {ignoredRowsOnPage.length === 0 ? (
-                        <div className="p-8 text-center text-xs" style={{ color: 'var(--ms-fg-muted)' }}>
-                          No rows are ignored on this page. Toggle a row number, enter a row range, or click a cell in Raw Grid to ignore garbage values.
-                        </div>
-                      ) : (
-                        <table className="w-full border-collapse text-left">
-                          <thead>
-                            <tr
-                              className="border-b text-[11px] font-semibold uppercase tracking-wider"
-                              style={{
-                                backgroundColor: 'var(--ms-surface-subtle)',
-                                borderColor: 'var(--ms-border)',
-                                color: 'var(--ms-fg-muted)',
-                              }}
-                            >
-                              <th className="w-20 border-r px-3 py-1.5" style={{ borderColor: 'var(--ms-border)' }}>
-                                Row
-                              </th>
-                              <th className="w-56 border-r px-3 py-1.5" style={{ borderColor: 'var(--ms-border)' }}>
-                                Reason
-                              </th>
-                              <th className="border-r px-3 py-1.5" style={{ borderColor: 'var(--ms-border)' }}>
-                                Raw Row Values
-                              </th>
-                              <th className="w-32 px-3 py-1.5 text-right">Action</th>
-                            </tr>
-                          </thead>
-                          <tbody>
-                            {ignoredRowsOnPage.map((row) => (
-                              <tr
-                                key={row.row_number}
-                                className="border-b last:border-b-0"
-                                style={{ borderColor: 'var(--ms-border)' }}
-                              >
-                                <td
-                                  className="ms-mono border-r px-3 py-2 text-xs font-medium"
-                                  style={{ borderColor: 'var(--ms-border)', color: 'var(--ms-fg)' }}
-                                >
-                                  #{row.row_number}
-                                </td>
-                                <td
-                                  className="border-r px-3 py-2 text-xs"
-                                  style={{ borderColor: 'var(--ms-border)' }}
-                                >
-                                  <span
-                                    className="inline-flex items-center gap-1 rounded px-2 py-0.5 text-[11px] font-medium"
-                                    style={{
-                                      backgroundColor:
-                                        row.reason_type === 'column_rule'
-                                          ? 'var(--ms-warning-soft)'
-                                          : row.reason_type === 'horizontal_merge'
-                                            ? 'var(--ms-danger-soft)'
-                                            : 'var(--ms-surface-subtle)',
-                                      color:
-                                        row.reason_type === 'column_rule'
-                                          ? 'var(--ms-warning)'
-                                          : row.reason_type === 'horizontal_merge'
-                                            ? 'var(--ms-danger)'
-                                            : 'var(--ms-fg-muted)',
-                                    }}
-                                  >
-                                    {row.reason_label}
-                                  </span>
-                                </td>
-                                <td
-                                  className="ms-mono max-w-xl truncate border-r px-3 py-2 text-xs"
-                                  style={{ borderColor: 'var(--ms-border)', color: 'var(--ms-fg-muted)' }}
-                                >
-                                  {row.cells
-                                    .map((c, idx) => {
-                                      const val = formatCellValue(c.value);
-                                      if (!val) return null;
-                                      const col = preview?.headers[idx] ?? columnLetter(idx);
-                                      return `${col}: ${val}`;
-                                    })
-                                    .filter(Boolean)
-                                    .join(' · ') || '(blank row)'}
-                                </td>
-                                <td className="px-3 py-2 text-right">
-                                  {row.reason_type === 'manual' && row.is_manual_explicit && (
-                                    <button
-                                      type="button"
-                                      onClick={() => handleToggleManualRow(row.row_number)}
-                                      className="inline-flex items-center gap-1 rounded border px-2 py-1 text-[11px] font-medium cursor-pointer"
-                                      style={{
-                                        borderColor: 'var(--ms-border-strong)',
-                                        backgroundColor: 'var(--ms-surface-subtle)',
-                                        color: 'var(--ms-fg)',
-                                      }}
-                                    >
-                                      <RotateCcw className="h-3 w-3" aria-hidden="true" />
-                                      <span>Restore row</span>
-                                    </button>
-                                  )}
-                                  {row.reason_type === 'column_rule' && row.matched_rule && (
-                                    <button
-                                      type="button"
-                                      onClick={() => handleToggleColumnRule(row.matched_rule!)}
-                                      className="inline-flex items-center gap-1 rounded border px-2 py-1 text-[11px] font-medium cursor-pointer"
-                                      style={{
-                                        borderColor: 'var(--ms-warning)',
-                                        backgroundColor: 'var(--ms-warning-soft)',
-                                        color: 'var(--ms-warning)',
-                                      }}
-                                    >
-                                      <X className="h-3 w-3" aria-hidden="true" />
-                                      <span>Remove rule</span>
-                                    </button>
-                                  )}
-                                  {row.reason_type === 'manual' && !row.is_manual_explicit && (
-                                    <span className="text-[11px]" style={{ color: 'var(--ms-fg-muted)' }}>
-                                      Via range
-                                    </span>
-                                  )}
-                                </td>
-                              </tr>
-                            ))}
-                          </tbody>
-                        </table>
-                      )}
+                      <Step2IgnoredRowsTable
+                        ignoredRows={ignoredRowsOnPage}
+                        headers={preview?.headers ?? []}
+                        onRestoreManualRow={handleToggleManualRow}
+                        onRemoveColumnRule={handleToggleColumnRule}
+                      />
                     </div>
                   )}
 
