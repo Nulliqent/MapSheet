@@ -1,9 +1,10 @@
 from __future__ import annotations
 
+from dataclasses import dataclass
 import datetime
 import io
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any, Callable, Optional
 
 from openpyxl import load_workbook
 from openpyxl.utils import get_column_letter
@@ -185,6 +186,112 @@ def _normalize_match_value(value: Any) -> tuple[bool, str]:
     return False, text.lower()
 
 
+@dataclass(frozen=True)
+class RowIgnoreContext:
+    """Immutable row context passed to composable Row Ignore Rule evaluators."""
+
+    row_number: int
+    cells: list[Any]
+    values: dict[str, Any]
+    serialized_values: dict[str, Any]
+    horizontal_ignored_rows: dict[int, str]
+    manual_row_set: set[int]
+    column_rules: list[dict[str, Any]]
+
+
+RowIgnoreEvaluator = Callable[[RowIgnoreContext], Optional[dict[str, Any]]]
+
+
+def _evaluate_blank_row(ctx: RowIgnoreContext) -> Optional[dict[str, Any]]:
+    if not _is_blank_row(ctx.cells):
+        return None
+    return {
+        "row_number": ctx.row_number,
+        "reason_type": "blank",
+        "reason_label": "Blank row",
+        "rule_column": None,
+        "rule_value": None,
+        "raw_values": ctx.serialized_values,
+    }
+
+
+def _evaluate_horizontal_merge_row(ctx: RowIgnoreContext) -> Optional[dict[str, Any]]:
+    region_id = ctx.horizontal_ignored_rows.get(ctx.row_number)
+    if region_id is None:
+        return None
+    return {
+        "row_number": ctx.row_number,
+        "reason_type": "horizontal_merge",
+        "reason_label": f"Merged banner ({region_id})",
+        "rule_column": None,
+        "rule_value": None,
+        "raw_values": ctx.serialized_values,
+    }
+
+
+def _evaluate_manual_row(ctx: RowIgnoreContext) -> Optional[dict[str, Any]]:
+    if ctx.row_number not in ctx.manual_row_set:
+        return None
+    return {
+        "row_number": ctx.row_number,
+        "reason_type": "manual",
+        "reason_label": "Manual",
+        "rule_column": None,
+        "rule_value": None,
+        "raw_values": ctx.serialized_values,
+    }
+
+
+def _evaluate_column_rules(ctx: RowIgnoreContext) -> Optional[dict[str, Any]]:
+    for rule in ctx.column_rules:
+        col_name = rule.get("column")
+        if not col_name or col_name not in ctx.values:
+            continue
+        is_empty, norm_val = _normalize_match_value(ctx.values[col_name])
+        match_empty = bool(rule.get("match_empty"))
+        target_raw = str(rule.get("value") or "").strip()
+        if match_empty or target_raw == "":
+            if is_empty:
+                return {
+                    "row_number": ctx.row_number,
+                    "reason_type": "column_rule",
+                    "reason_label": f"Column rule: {col_name} = (empty)",
+                    "rule_column": str(col_name),
+                    "rule_value": "",
+                    "raw_values": ctx.serialized_values,
+                }
+        elif not is_empty and norm_val == target_raw.lower():
+            return {
+                "row_number": ctx.row_number,
+                "reason_type": "column_rule",
+                "reason_label": f'Column rule: {col_name} = "{target_raw}"',
+                "rule_column": str(col_name),
+                "rule_value": target_raw,
+                "raw_values": ctx.serialized_values,
+            }
+    return None
+
+
+_ROW_IGNORE_EVALUATORS: tuple[RowIgnoreEvaluator, ...] = (
+    _evaluate_blank_row,
+    _evaluate_horizontal_merge_row,
+    _evaluate_manual_row,
+    _evaluate_column_rules,
+)
+
+
+def evaluate_row_ignore_reason(
+    ctx: RowIgnoreContext,
+    evaluators: tuple[RowIgnoreEvaluator, ...] = _ROW_IGNORE_EVALUATORS,
+) -> Optional[dict[str, Any]]:
+    """Evaluate ordered Row Ignore Rule evaluators and return the first match, if any."""
+    for evaluator in evaluators:
+        ignored = evaluator(ctx)
+        if ignored is not None:
+            return ignored
+    return None
+
+
 def inspect_workbook_bytes(content: bytes) -> list[dict[str, Any]]:
     if not content:
         raise InvalidWorkbookError("Uploaded .xlsx file is empty.")
@@ -337,81 +444,19 @@ def read_table_rows_with_cleanup(
                 values[header] = val
                 serialized_values[header] = _serialize_cell(val)
 
-            # Check blank row first
-            if _is_blank_row(cells):
-                ignored_rows.append(
-                    {
-                        "row_number": row_number,
-                        "reason_type": "blank",
-                        "reason_label": "Blank row",
-                        "rule_column": None,
-                        "rule_value": None,
-                        "raw_values": serialized_values,
-                    }
+            ignored_entry = evaluate_row_ignore_reason(
+                RowIgnoreContext(
+                    row_number=row_number,
+                    cells=cells,
+                    values=values,
+                    serialized_values=serialized_values,
+                    horizontal_ignored_rows=horizontal_ignored_rows,
+                    manual_row_set=manual_row_set,
+                    column_rules=column_rules,
                 )
-                continue
-
-            # Check horizontal merge ignore
-            if row_number in horizontal_ignored_rows:
-                ignored_rows.append(
-                    {
-                        "row_number": row_number,
-                        "reason_type": "horizontal_merge",
-                        "reason_label": f"Merged banner ({horizontal_ignored_rows[row_number]})",
-                        "rule_column": None,
-                        "rule_value": None,
-                        "raw_values": serialized_values,
-                    }
-                )
-                continue
-
-            # Check manual row ignore
-            if row_number in manual_row_set:
-                ignored_rows.append(
-                    {
-                        "row_number": row_number,
-                        "reason_type": "manual",
-                        "reason_label": "Manual",
-                        "rule_column": None,
-                        "rule_value": None,
-                        "raw_values": serialized_values,
-                    }
-                )
-                continue
-
-            # Check column garbage-value rules (trimmed, case-insensitive exact match; OR-combined)
-            matched_rule: Optional[dict[str, Any]] = None
-            for rule in column_rules:
-                col_name = rule.get("column")
-                if not col_name or col_name not in values:
-                    continue
-                is_empty, norm_val = _normalize_match_value(values[col_name])
-                match_empty = bool(rule.get("match_empty"))
-                target_raw = str(rule.get("value") or "").strip()
-                if match_empty or target_raw == "":
-                    if is_empty:
-                        matched_rule = rule
-                        break
-                else:
-                    if not is_empty and norm_val == target_raw.lower():
-                        matched_rule = rule
-                        break
-
-            if matched_rule is not None:
-                col_name = str(matched_rule.get("column"))
-                match_empty = bool(matched_rule.get("match_empty"))
-                target_val = str(matched_rule.get("value") or "").strip()
-                display_val = "(empty)" if (match_empty or target_val == "") else f'"{target_val}"'
-                ignored_rows.append(
-                    {
-                        "row_number": row_number,
-                        "reason_type": "column_rule",
-                        "reason_label": f"Column rule: {col_name} = {display_val}",
-                        "rule_column": col_name,
-                        "rule_value": "" if (match_empty or target_val == "") else target_val,
-                        "raw_values": serialized_values,
-                    }
-                )
+            )
+            if ignored_entry is not None:
+                ignored_rows.append(ignored_entry)
                 continue
 
             active_rows.append({"row_number": row_number, "values": values})
