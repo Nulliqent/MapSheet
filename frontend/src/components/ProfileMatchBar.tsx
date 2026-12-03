@@ -11,8 +11,10 @@ import {
 } from 'lucide-react';
 import { apiClient } from '../api/client';
 import type {
+  ColumnGarbageRule,
   FieldMappingRule,
   MappingProfile,
+  MergeFillRules,
   ProfileMatchResult,
   SelectedSourceTable,
   TargetSchema,
@@ -142,6 +144,8 @@ export function ProfileMatchBar({
       schema_id: schema.id,
       source_headers: activeTable.headers,
       mappings: normalizedRules(),
+      column_ignore_rules: activeTable.ignore_rules?.column_rules ?? [],
+      merge_rules: activeTable.merge_rules ?? null,
     };
     const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
@@ -167,6 +171,8 @@ export function ProfileMatchBar({
         schema_id: string;
         source_headers: string[];
         mappings: FieldMappingRule[];
+        column_ignore_rules: ColumnGarbageRule[];
+        merge_rules: MergeFillRules | null;
       }>;
       if (
         !parsed ||
@@ -185,6 +191,13 @@ export function ProfileMatchBar({
         schema_id: schema.id,
         source_headers: parsed.source_headers.map(String),
         mappings: parsed.mappings,
+        column_ignore_rules: Array.isArray(parsed.column_ignore_rules)
+          ? parsed.column_ignore_rules
+          : [],
+        merge_rules:
+          parsed.merge_rules && typeof parsed.merge_rules === 'object'
+            ? parsed.merge_rules
+            : null,
       });
       onProfileImported(created);
       setNotice(`Imported and applied "${created.name}".`);

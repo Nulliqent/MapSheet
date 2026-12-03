@@ -5,7 +5,7 @@ from typing import Any, Optional
 from fastapi import APIRouter, HTTPException, Query, Request, Response, status
 from pydantic import BaseModel, Field, field_validator
 
-from backend.app.api.transform import ColumnGarbageRuleDTO, MergeFillRulesDTO
+from backend.app.api.cleanup_schemas import ColumnGarbageRuleDTO, MergeFillRulesDTO
 from backend.app.mapping.engine import FieldMappingRule
 from backend.app.mapping.matcher import match_profiles
 from backend.app.storage.profiles import ProfileRepository
