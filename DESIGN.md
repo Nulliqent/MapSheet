@@ -1,10 +1,10 @@
-# MapSheet Design System
+# Wrangler Design System
 
-Derived from the finished **MapSheet** workbench (`frontend/src/index.css` and `frontend/src/components/`). MapSheet is an **Operate**-mode desktop web application pairing **Cartographic Survey Sheet** (light default) with **Dark-Room Data Bench** (dark toggle).
+Derived from the finished **Wrangler** workbench (`frontend/src/index.css` and `frontend/src/components/`). Wrangler is an **Operate**-mode desktop web application pairing **Cartographic Survey Sheet** (light default) with **Dark-Room Data Bench** (dark toggle).
 
 ## Visual Direction & Themes
 
-Both themes share identical layout topology, `32–36px` compact row rhythm, `1px` structural hairlines, and `150ms` state-only transitions. Theme state persists in `localStorage` (`mapsheet-theme`) and applies via `data-theme="light" | "dark"` on `<html>`.
+Both themes share identical layout topology, `32–36px` compact row rhythm, `1px` structural hairlines, and `150ms` state-only transitions. Theme state persists in `localStorage` (`wrangler-theme`) and applies via `data-theme="light" | "dark"` on `<html>`.
 
 ### Color Tokens (`frontend/src/index.css`)
 

@@ -1,4 +1,4 @@
-# MapSheet Agent Guide
+# Wrangler Agent Guide
 
 - **Domain vocabulary**: Read [GLOSSARY.md](./GLOSSARY.md) before naming types, modules, endpoints, or UI labels; use its canonical terms and update it when new domain concepts are introduced.
 - **Architecture & boundaries**: Read [docs/ARCHITECTURE.md](./docs/ARCHITECTURE.md) before adding or modifying modules, API routes, storage, or Docker config; update it in the same change whenever those boundaries shift.

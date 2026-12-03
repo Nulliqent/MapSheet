@@ -17,7 +17,7 @@ vi.mock('../api/client', () => ({
 
 const mockedApi = vi.mocked(apiClient);
 
-describe('MapSheet 4-Step Shell & Target Schema Builder', () => {
+describe('Wrangler 4-Step Shell & Target Schema Builder', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     document.documentElement.removeAttribute('data-theme');

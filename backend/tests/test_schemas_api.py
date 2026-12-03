@@ -8,13 +8,13 @@ from backend.app.main import create_app
 
 
 def make_client(tmp_path: Path) -> TestClient:
-    db_path = tmp_path / "mapsheet.db"
+    db_path = tmp_path / "wrangler.db"
     app = create_app(db_path=str(db_path))
     return TestClient(app)
 
 
 def test_target_schema_crud_and_persistence(tmp_path: Path) -> None:
-    db_path = tmp_path / "mapsheet.db"
+    db_path = tmp_path / "wrangler.db"
     client = TestClient(create_app(db_path=str(db_path)))
 
     # Starts empty on freshly auto-initialized SQLite DB
@@ -115,14 +115,14 @@ def test_health_endpoint(tmp_path: Path) -> None:
 def test_spa_static_serving_and_api_coexistence(tmp_path: Path) -> None:
     static_dir = tmp_path / "static"
     static_dir.mkdir()
-    (static_dir / "index.html").write_text("<html><body>MapSheet SPA</body></html>", encoding="utf-8")
+    (static_dir / "index.html").write_text("<html><body>Wrangler SPA</body></html>", encoding="utf-8")
 
-    app = create_app(db_path=str(tmp_path / "mapsheet.db"), static_dir=str(static_dir))
+    app = create_app(db_path=str(tmp_path / "wrangler.db"), static_dir=str(static_dir))
     client = TestClient(app)
 
     root_res = client.get("/")
     assert root_res.status_code == 200
-    assert "MapSheet SPA" in root_res.text
+    assert "Wrangler SPA" in root_res.text
 
     health_res = client.get("/api/health")
     assert health_res.status_code == 200

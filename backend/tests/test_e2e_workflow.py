@@ -31,13 +31,13 @@ def _make_multi_sheet_xlsx() -> bytes:
     return buf.getvalue()
 
 
-def test_full_four_step_mapsheet_workflow_end_to_end(tmp_path: Path) -> None:
+def test_full_four_step_wrangler_workflow_end_to_end(tmp_path: Path) -> None:
     static_dir = tmp_path / "static"
     static_dir.mkdir()
-    (static_dir / "index.html").write_text("<html><body>MapSheet</body></html>", encoding="utf-8")
+    (static_dir / "index.html").write_text("<html><body>Wrangler</body></html>", encoding="utf-8")
 
     app = create_app(
-        db_path=str(tmp_path / "mapsheet.db"),
+        db_path=str(tmp_path / "wrangler.db"),
         upload_dir=str(tmp_path / "uploads"),
         static_dir=str(static_dir),
     )

@@ -59,7 +59,7 @@ function slugifyFilename(name: string): string {
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-+|-+$/g, '');
-  return slug || 'mapsheet-export';
+  return slug || 'wrangler-export';
 }
 
 interface JsonToken {

@@ -8,13 +8,13 @@ from backend.app.main import create_app
 
 
 def make_client(tmp_path: Path) -> TestClient:
-    db_path = tmp_path / "mapsheet.db"
+    db_path = tmp_path / "wrangler.db"
     app = create_app(db_path=str(db_path))
     return TestClient(app)
 
 
 def test_mapping_profile_crud_filtering_and_persistence(tmp_path: Path) -> None:
-    db_path = tmp_path / "mapsheet.db"
+    db_path = tmp_path / "wrangler.db"
     client = TestClient(create_app(db_path=str(db_path)))
 
     # Starts empty

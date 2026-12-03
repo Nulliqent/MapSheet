@@ -28,7 +28,7 @@ def make_xlsx_bytes(sheets: dict[str, list[list[object]]]) -> bytes:
 
 def make_client(tmp_path: Path) -> TestClient:
     app = create_app(
-        db_path=str(tmp_path / "mapsheet.db"),
+        db_path=str(tmp_path / "wrangler.db"),
         upload_dir=str(tmp_path / "uploads"),
     )
     return TestClient(app)

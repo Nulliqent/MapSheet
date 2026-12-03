@@ -22,11 +22,11 @@ def create_app(
     upload_dir: str | None = None,
     upload_ttl_seconds: int = 86400,
 ) -> FastAPI:
-    resolved_db = db_path or os.getenv("MAPSHEET_DB_PATH", "/tmp/mapsheet-dev.db")
-    resolved_static = static_dir if static_dir is not None else os.getenv("MAPSHEET_STATIC_DIR", "")
-    resolved_upload_dir = upload_dir or os.getenv("MAPSHEET_UPLOAD_DIR", "/tmp/mapsheet")
+    resolved_db = db_path or os.getenv("WRANGLER_DB_PATH", "/tmp/wrangler-dev.db")
+    resolved_static = static_dir if static_dir is not None else os.getenv("WRANGLER_STATIC_DIR", "")
+    resolved_upload_dir = upload_dir or os.getenv("WRANGLER_UPLOAD_DIR", "/tmp/wrangler")
 
-    application = FastAPI(title="MapSheet API", version="0.1.0")
+    application = FastAPI(title="Wrangler API", version="0.1.0")
     application.state.schema_repo = SchemaRepository(resolved_db)
     application.state.profile_repo = ProfileRepository(resolved_db)
     application.state.upload_store = UploadStore(resolved_upload_dir, ttl_seconds=upload_ttl_seconds)

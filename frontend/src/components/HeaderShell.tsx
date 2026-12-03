@@ -50,7 +50,7 @@ export function HeaderShell({
             <path d="M9.5 11.5L13.5 11.5M12 10L13.5 11.5L12 13" stroke="var(--ms-primary)" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
           </svg>
         </div>
-        <span className="text-base font-semibold tracking-tight">MapSheet</span>
+        <span className="text-base font-semibold tracking-tight">Wrangler</span>
       </div>
 
       <nav aria-label="Workflow steps" className="flex items-center gap-1">

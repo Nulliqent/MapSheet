@@ -14,7 +14,7 @@ import type {
   WorkspaceStep,
 } from './types/domain';
 
-const THEME_STORAGE_KEY = 'mapsheet-theme';
+const THEME_STORAGE_KEY = 'wrangler-theme';
 
 function getInitialTheme(): ThemeMode {
   const stored = localStorage.getItem(THEME_STORAGE_KEY);

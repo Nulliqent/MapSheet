@@ -1,4 +1,4 @@
-# Surface Brief: MapSheet Workspace
+# Surface Brief: Wrangler Workspace
 
 - **Scope**: Main 4-step web workbench (`/` — Target Schema → Upload & Tables → Map Fields → Preview & Export)
 - **Visitor Mode**: Operate (code-led)
@@ -12,7 +12,7 @@
 - **THESIS**: A precision tabular-to-JSON workbench combining **Cartographic Survey Sheet** daylight clarity (default) with **Dark-Room Data Bench** dark mode (toggle) and a Step 3 **Table / JSON-Tree** view toggle — refusing generic grey SaaS forms and opaque multi-modal mapping wizards.
 - **OWN-WORLD**: Light default uses a committed deep slate-teal shell (`#0F292E`) over a cool-paper workspace (`#F7F9F8` ground, `#FFFFFF` panels, `#E2E8E6` 1px hairlines) with emerald-teal primary actions (`#0D7A6F`). Dark theme switches to obsidian-graphite (`#0D1117` ground, `#161B22` panels, `#262C36` borders) with sky-cyan primary (`#38BDF8`). Both share workhorse UI sans + `JetBrains Mono` (`tabular-nums`), compact `32–36px` row rhythm, and strict semantic states (green matched, amber new/missing columns, red coercion/required errors).
 - **STORY**: Users immediately see where they are in the 4-step pipeline, pick or infer a **Target Schema**, inspect raw `.xlsx` sheets to lock header rows, verify auto-matched **Mapping Profiles** (≥60% overlap) with live per-field transform outputs, resolve or toggle invalid rows, and export a trusted JSON array.
-- **FIRST VIEWPORT**: Edge-to-edge desktop workbench with a committed top header (`MapSheet` mark, 4-step horizontal stepper, theme toggle, primary step CTA), a compact left rail for **Source Tables** & **Source Columns** (flagging new/missing columns), and a full-height main workspace hosting the active step's editor/table and live preview.
+- **FIRST VIEWPORT**: Edge-to-edge desktop workbench with a committed top header (`Wrangler` mark, 4-step horizontal stepper, theme toggle, primary step CTA), a compact left rail for **Source Tables** & **Source Columns** (flagging new/missing columns), and a full-height main workspace hosting the active step's editor/table and live preview.
 - **FORM**: Operate 4-step workbench with dual-theme Cartographic Light / Dark-Room Graphite system and Step 3 Inline Transform Pipeline + JSON-Tree view toggle. `seed: none (unavailable)`
 - **FINISH**: unreviewed and undocumented is unfinished; this build ends with the finish review, the verdict, DESIGN.md, and every shipping raster carrying its provenance
 

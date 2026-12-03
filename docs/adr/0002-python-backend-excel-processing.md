@@ -1,6 +1,6 @@
 # Python Backend (FastAPI + pandas/openpyxl) for Excel Processing
 
-MapSheet uses a React + TypeScript + Vite + Tailwind frontend paired with a Python (`FastAPI` + `pandas` + `openpyxl`) backend for `.xlsx` parsing, transformation, validation, and JSON generation. Because MapSheet is already deployed via Docker, delegating spreadsheet parsing to `pandas`/`openpyxl` avoids browser-side Excel edge cases (serial dates, cached formula values, messy types, and larger workbooks) and makes future transforms straightforward.
+Wrangler uses a React + TypeScript + Vite + Tailwind frontend paired with a Python (`FastAPI` + `pandas` + `openpyxl`) backend for `.xlsx` parsing, transformation, validation, and JSON generation. Because Wrangler is already deployed via Docker, delegating spreadsheet parsing to `pandas`/`openpyxl` avoids browser-side Excel edge cases (serial dates, cached formula values, messy types, and larger workbooks) and makes future transforms straightforward.
 
 ## Considered Options
 

@@ -16,11 +16,11 @@ Internal operations analysts and developers who regularly receive `.xlsx` workbo
 
 ## Product Purpose
 
-MapSheet eliminates repetitive manual spreadsheet cleanup and one-off conversion scripts. Users define reusable **Target Schemas**, upload one or more `.xlsx` **Source Files**, select worksheets (**Source Tables**) and their header rows, map columns with lightweight transforms (concatenation, trimming, casing, date formatting, type coercion, defaults), and export a validated JSON array of **Output Records**. Success means turning a messy multi-sheet workbook into trusted JSON in under a minute — and doing it in seconds on repeat uploads via auto-matched **Mapping Profiles**.
+Wrangler eliminates repetitive manual spreadsheet cleanup and one-off conversion scripts. Users define reusable **Target Schemas**, upload one or more `.xlsx` **Source Files**, select worksheets (**Source Tables**) and their header rows, map columns with lightweight transforms (concatenation, trimming, casing, date formatting, type coercion, defaults), and export a validated JSON array of **Output Records**. Success means turning a messy multi-sheet workbook into trusted JSON in under a minute — and doing it in seconds on repeat uploads via auto-matched **Mapping Profiles**.
 
 ## Positioning
 
-Unlike generic online Excel-to-JSON converters (which blindly dump flat sheet headers) or heavy ETL suites (which require pipelines, accounts, and cloud infrastructure), MapSheet is a zero-auth, single-container Docker workbench purpose-built for recurring schema-driven `.xlsx`-to-JSON normalization with header-overlap **Mapping Profile** auto-matching and multi-sheet/multi-file unioning.
+Unlike generic online Excel-to-JSON converters (which blindly dump flat sheet headers) or heavy ETL suites (which require pipelines, accounts, and cloud infrastructure), Wrangler is a zero-auth, single-container Docker workbench purpose-built for recurring schema-driven `.xlsx`-to-JSON normalization with header-overlap **Mapping Profile** auto-matching and multi-sheet/multi-file unioning.
 
 ## Operating Context
 

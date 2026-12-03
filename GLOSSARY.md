@@ -1,6 +1,6 @@
-# MapSheet
+# Wrangler
 
-MapSheet maps tabular `.xlsx` spreadsheets with varying column layouts into a normalized JSON array matching a **Target Schema**.
+Wrangler maps tabular `.xlsx` spreadsheets with varying column layouts into a normalized JSON array matching a **Target Schema**.
 
 ## Language
 

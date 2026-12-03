@@ -1,6 +1,6 @@
-# MapSheet Architecture
+# Wrangler Architecture
 
-Living architecture reference for **MapSheet**. Uses canonical terms from [GLOSSARY.md](../GLOSSARY.md) and reflects decisions in [docs/adr/](./adr/).
+Living architecture reference for **Wrangler**. Uses canonical terms from [GLOSSARY.md](../GLOSSARY.md) and reflects decisions in [docs/adr/](./adr/).
 
 ## System Topology
 
@@ -20,8 +20,8 @@ flowchart LR
         TempStore["Ephemeral Upload Store (24h TTL)"]
     end
 
-    Volume[("Named Docker Volume (/data/mapsheet.db)")]
-    TmpDir[("Container Temp Dir (/tmp/mapsheet)")]
+    Volume[("Named Docker Volume (/data/wrangler.db)")]
+    TmpDir[("Container Temp Dir (/tmp/wrangler)")]
 
     Browser -- "GET /" --> Static
     Browser -- "REST JSON / multipart" --> API
@@ -80,7 +80,7 @@ flowchart TD
 1. **`.xlsx` only**: Input ingestion accepts `.xlsx` workbooks only; output is always a single JSON array of **Output Records**.
 2. **Unified Source Table abstraction**: Multi-sheet and multi-file inputs both flatten into independent **Source Tables** that map and union into one output array (no cross-sheet joins).
 3. **Ephemeral uploads**: Uploaded `.xlsx` files live in temp storage with 24h TTL cleanup and explicit delete-on-remove; they are never stored in SQLite or Git.
-4. **Git-clean persistence**: SQLite lives in a named Docker volume (`/data/mapsheet.db`), auto-initialized on startup; `*.db` is excluded from Git.
+4. **Git-clean persistence**: SQLite lives in a named Docker volume (`/data/wrangler.db`), auto-initialized on startup; `*.db` is excluded from Git.
 5. **No auth, single container**: Production runs as one container on one port with no login or external database service.
 
 ## Maintaining This Document
