@@ -1,5 +1,6 @@
 import { RotateCcw, X } from 'lucide-react';
 import type { ColumnGarbageRule, IgnoredReasonType } from '../types/domain';
+import { columnLetter, formatCellValue } from '../utils/tableCleanup';
 import type { EvaluatedRow } from '../utils/tableCleanup';
 
 interface Step2IgnoredRowsTableProps {
@@ -7,23 +8,6 @@ interface Step2IgnoredRowsTableProps {
   headers: string[];
   onRestoreManualRow: (rowNumber: number) => void;
   onRemoveColumnRule: (rule: ColumnGarbageRule) => void;
-}
-
-function columnLetter(index: number): string {
-  let n = index + 1;
-  let label = '';
-  while (n > 0) {
-    const rem = (n - 1) % 26;
-    label = String.fromCharCode(65 + rem) + label;
-    n = Math.floor((n - 1) / 26);
-  }
-  return label;
-}
-
-function formatCellValue(value: unknown): string {
-  if (value === null || value === undefined) return '';
-  if (typeof value === 'boolean') return value ? 'true' : 'false';
-  return String(value);
 }
 
 function badgeStyle(reasonType: IgnoredReasonType | null): { backgroundColor: string; color: string } {

@@ -7,11 +7,10 @@ from fastapi import APIRouter, HTTPException, Request, Response, status
 from pydantic import BaseModel, Field
 
 from backend.app.api.cleanup_schemas import (
-    ColumnGarbageRuleDTO,
     MergeFillRulesDTO,
     RowIgnoreRulesDTO,
 )
-from backend.app.api.schemas import TargetFieldDTO
+from backend.app.api.common_schemas import TargetFieldDTO
 from backend.app.excel.reader import InvalidWorkbookError, read_table_rows_with_cleanup
 from backend.app.mapping.engine import (
     FieldMappingRule,
@@ -19,6 +18,7 @@ from backend.app.mapping.engine import (
     build_field_error_summary,
     transform_table_rows_detailed,
 )
+from backend.app.storage.uploads import UploadStore
 
 
 class TableTransformInputDTO(BaseModel):
@@ -127,6 +127,53 @@ def _resolve_target_fields(
     )
 
 
+def _transform_single_table(
+    table: TableTransformInputDTO,
+    target_fields: list[TargetFieldSpec],
+    upload_store: UploadStore,
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]], list[dict[str, Any]]]:
+    path = upload_store.get_path(table.upload_id)
+    if path is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Source File '{table.upload_id}' not found or expired.",
+        )
+    try:
+        _, rows, ignored = read_table_rows_with_cleanup(
+            path,
+            sheet_name=table.sheet,
+            header_row=table.header_row,
+            merge_rules=table.merge_rules.model_dump() if table.merge_rules else None,
+            ignore_rules=table.ignore_rules.model_dump() if table.ignore_rules else None,
+        )
+    except KeyError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+    except (InvalidWorkbookError, ValueError) as exc:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)) from exc
+
+    table_id = f"{table.upload_id}::{table.sheet}"
+    source_file = table.source_file or table.upload_id
+    table_ignored = [
+        {
+            "table_id": table_id,
+            "upload_id": table.upload_id,
+            "source_file": source_file,
+            "sheet": table.sheet,
+            **item,
+        }
+        for item in ignored
+    ]
+    table_rows, table_errors = transform_table_rows_detailed(
+        upload_id=table.upload_id,
+        source_file=table.source_file,
+        sheet=table.sheet,
+        fields=target_fields,
+        mappings=table.mappings,
+        rows=rows,
+    )
+    return table_rows, table_errors, table_ignored
+
+
 def _run_tables_transform(
     tables: list[TableTransformInputDTO],
     target_fields: list[TargetFieldSpec],
@@ -138,54 +185,12 @@ def _run_tables_transform(
     combined_ignored: list[dict[str, Any]] = []
 
     for table in tables:
-        path = upload_store.get_path(table.upload_id)
-        if path is None:
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail=f"Source File '{table.upload_id}' not found or expired.",
-            )
-        try:
-            _, rows, ignored = read_table_rows_with_cleanup(
-                path,
-                sheet_name=table.sheet,
-                header_row=table.header_row,
-                merge_rules=table.merge_rules.model_dump() if table.merge_rules else None,
-                ignore_rules=table.ignore_rules.model_dump() if table.ignore_rules else None,
-            )
-        except KeyError as exc:
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail=str(exc),
-            ) from exc
-        except (InvalidWorkbookError, ValueError) as exc:
-            raise HTTPException(
-                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-                detail=str(exc),
-            ) from exc
-
-        table_id = f"{table.upload_id}::{table.sheet}"
-        source_file = table.source_file or table.upload_id
-        for item in ignored:
-            combined_ignored.append(
-                {
-                    "table_id": table_id,
-                    "upload_id": table.upload_id,
-                    "source_file": source_file,
-                    "sheet": table.sheet,
-                    **item,
-                }
-            )
-
-        table_rows, table_errors = transform_table_rows_detailed(
-            upload_id=table.upload_id,
-            source_file=table.source_file,
-            sheet=table.sheet,
-            fields=target_fields,
-            mappings=table.mappings,
-            rows=rows,
+        table_rows, table_errors, table_ignored = _transform_single_table(
+            table, target_fields, upload_store
         )
         combined_rows.extend(table_rows)
         combined_errors.extend(table_errors)
+        combined_ignored.extend(table_ignored)
 
     return combined_rows, combined_errors, combined_ignored
 

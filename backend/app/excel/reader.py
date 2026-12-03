@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from collections.abc import Iterable, Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
 import datetime
 import io
@@ -41,6 +43,26 @@ def _extract_headers(row: tuple[Any, ...] | list[Any]) -> list[str]:
     return [col if col else f"Column {idx}" for idx, col in enumerate(serialized, start=1)]
 
 
+def _parse_row_range_token(token: str) -> Iterable[int]:
+    if "-" not in token:
+        try:
+            val = int(token)
+        except ValueError:
+            return ()
+        return (val,) if val >= 1 else ()
+
+    start_raw, end_raw = token.split("-", 1)
+    try:
+        start = int(start_raw.strip())
+        end = int(end_raw.strip())
+    except ValueError:
+        return ()
+    if start < 1 or end < start:
+        return ()
+    # Cap absurdly huge accidental ranges to 100k rows
+    return range(start, min(end, start + 100_000) + 1)
+
+
 def parse_row_ranges(spec: str | None) -> set[int]:
     """Parse 1-based row numbers and ranges like '2, 5-8, 12' into a set of ints."""
     result: set[int] = set()
@@ -48,26 +70,8 @@ def parse_row_ranges(spec: str | None) -> set[int]:
         return result
     for part in spec.split(","):
         token = part.strip()
-        if not token:
-            continue
-        if "-" in token:
-            bounds = token.split("-", 1)
-            try:
-                start = int(bounds[0].strip())
-                end = int(bounds[1].strip())
-            except ValueError:
-                continue
-            if start >= 1 and end >= start:
-                # Cap absurdly huge accidental ranges to 100k rows
-                for r in range(start, min(end, start + 100_000) + 1):
-                    result.add(r)
-        else:
-            try:
-                val = int(token)
-            except ValueError:
-                continue
-            if val >= 1:
-                result.add(val)
+        if token:
+            result.update(_parse_row_range_token(token))
     return result
 
 
@@ -132,6 +136,40 @@ def resolve_merge_action(
     return str(merge_rules.get("default_vertical") or "unconfirmed")
 
 
+def _fill_merged_region(
+    region: dict[str, Any],
+    raw_lookup: dict[int, list[Any]],
+    row_lookup: dict[int, list[Any]],
+    header_row: int,
+) -> None:
+    anchor_row = raw_lookup.get(region["min_row"])
+    anchor_col_idx = region["min_col"] - 1
+    anchor_raw = (
+        anchor_row[anchor_col_idx]
+        if anchor_row is not None and 0 <= anchor_col_idx < len(anchor_row)
+        else None
+    )
+    start_row = max(region["min_row"], header_row + 1)
+    for r in range(start_row, region["max_row"] + 1):
+        cells = row_lookup.get(r)
+        if cells is None:
+            continue
+        if len(cells) < region["max_col"]:
+            cells.extend([None] * (region["max_col"] - len(cells)))
+        for c in range(region["min_col"], region["max_col"] + 1):
+            cells[c - 1] = anchor_raw
+
+
+def _mark_ignored_merge_rows(
+    region: dict[str, Any],
+    header_row: int,
+    horizontal_ignored_rows: dict[int, str],
+) -> None:
+    start_row = max(region["min_row"], header_row + 1)
+    for r in range(start_row, region["max_row"] + 1):
+        horizontal_ignored_rows[r] = region["id"]
+
+
 def apply_merge_fill_rules(
     raw_grid: list[tuple[int, list[Any]]],
     merged_regions: list[dict[str, Any]],
@@ -151,27 +189,9 @@ def apply_merge_fill_rules(
     for region in merged_regions:
         action = resolve_merge_action(region, merge_rules)
         if action == "fill":
-            anchor_row = raw_lookup.get(region["min_row"])
-            anchor_col_idx = region["min_col"] - 1
-            anchor_raw = (
-                anchor_row[anchor_col_idx]
-                if anchor_row is not None and 0 <= anchor_col_idx < len(anchor_row)
-                else None
-            )
-            for r in range(region["min_row"], region["max_row"] + 1):
-                if r <= header_row:
-                    continue
-                cells = row_lookup.get(r)
-                if cells is None:
-                    continue
-                while len(cells) < region["max_col"]:
-                    cells.append(None)
-                for c in range(region["min_col"], region["max_col"] + 1):
-                    cells[c - 1] = anchor_raw
+            _fill_merged_region(region, raw_lookup, row_lookup, header_row)
         elif action == "ignore_row":
-            for r in range(region["min_row"], region["max_row"] + 1):
-                if r > header_row:
-                    horizontal_ignored_rows[r] = region["id"]
+            _mark_ignored_merge_rows(region, header_row, horizontal_ignored_rows)
 
     return filled_grid, horizontal_ignored_rows
 
@@ -311,6 +331,39 @@ def inspect_workbook_bytes(content: bytes) -> list[dict[str, Any]]:
         wb.close()
 
 
+@contextmanager
+def _open_worksheet(path: Path, sheet_name: str) -> Iterator[Any]:
+    try:
+        wb = load_workbook(path, read_only=False, data_only=True)
+    except Exception as exc:
+        raise InvalidWorkbookError("Invalid or corrupted .xlsx workbook.") from exc
+
+    try:
+        if sheet_name not in wb.sheetnames:
+            raise KeyError(f"Source Table '{sheet_name}' not found.")
+        yield wb[sheet_name]
+    finally:
+        wb.close()
+
+
+def _collect_preview_rows(
+    ws: Any,
+    header_row: int,
+) -> tuple[list[tuple[int, tuple[Any, ...]]], list[str], int]:
+    all_rows: list[tuple[int, tuple[Any, ...]]] = []
+    headers: list[str] = []
+    total_data_rows = 0
+
+    for row_number, row in enumerate(ws.iter_rows(values_only=True), start=1):
+        all_rows.append((row_number, row))
+        if row_number == header_row:
+            headers = _extract_headers(row)
+        elif row_number > header_row and not _is_blank_row(row):
+            total_data_rows += 1
+
+    return all_rows, headers, total_data_rows
+
+
 def preview_sheet(
     path: Path,
     sheet_name: str,
@@ -325,55 +378,95 @@ def preview_sheet(
     if page_size < 1:
         raise ValueError("page_size must be >= 1.")
 
-    try:
-        wb = load_workbook(path, read_only=False, data_only=True)
-    except Exception as exc:
-        raise InvalidWorkbookError("Invalid or corrupted .xlsx workbook.") from exc
-
-    try:
-        if sheet_name not in wb.sheetnames:
-            raise KeyError(f"Source Table '{sheet_name}' not found.")
-
-        ws = wb[sheet_name]
-        all_rows: list[tuple[int, tuple[Any, ...]]] = []
-        headers: list[str] = []
-        total_data_rows = 0
-
-        for row_number, row in enumerate(ws.iter_rows(values_only=True), start=1):
-            all_rows.append((row_number, row))
-            if row_number == header_row:
-                headers = _extract_headers(row)
-            elif row_number > header_row and not _is_blank_row(row):
-                total_data_rows += 1
-
-        total_sheet_rows = len(all_rows)
-        start_idx = (page - 1) * page_size
-        end_idx = start_idx + page_size
-        page_slice = all_rows[start_idx:end_idx]
-
-        raw_rows = [
-            {
-                "row_number": row_number,
-                "cells": [_serialize_cell(cell) for cell in row],
-            }
-            for row_number, row in page_slice
-        ]
-
+    with _open_worksheet(path, sheet_name) as ws:
+        all_rows, headers, total_data_rows = _collect_preview_rows(ws, header_row)
         merged_regions = _extract_merged_regions(ws, header_row=header_row, headers=headers)
 
-        return {
-            "sheet": sheet_name,
-            "header_row": header_row,
-            "headers": headers,
-            "raw_rows": raw_rows,
-            "total_rows": total_data_rows,
-            "total_sheet_rows": total_sheet_rows,
-            "page": page,
-            "page_size": page_size,
-            "merged_regions": merged_regions,
+    start_idx = (page - 1) * page_size
+    page_slice = all_rows[start_idx : start_idx + page_size]
+    raw_rows = [
+        {"row_number": row_number, "cells": [_serialize_cell(cell) for cell in row]}
+        for row_number, row in page_slice
+    ]
+
+    return {
+        "sheet": sheet_name,
+        "header_row": header_row,
+        "headers": headers,
+        "raw_rows": raw_rows,
+        "total_rows": total_data_rows,
+        "total_sheet_rows": len(all_rows),
+        "page": page,
+        "page_size": page_size,
+        "merged_regions": merged_regions,
+    }
+
+
+def _read_raw_grid(
+    ws: Any,
+    header_row: int,
+) -> tuple[list[tuple[int, list[Any]]], list[str]]:
+    raw_grid: list[tuple[int, list[Any]]] = []
+    headers: list[str] = []
+    for row_number, row in enumerate(ws.iter_rows(values_only=True), start=1):
+        row_list = list(row)
+        if row_number == header_row:
+            headers = _extract_headers(row_list)
+        raw_grid.append((row_number, row_list))
+    return raw_grid, headers
+
+
+def _extract_ignore_config(
+    ignore_rules: Optional[dict[str, Any]],
+) -> tuple[set[int], list[dict[str, Any]]]:
+    if not ignore_rules:
+        return set(), []
+    manual_row_set = {
+        r for r in (ignore_rules.get("manual_rows") or []) if isinstance(r, int) and r >= 1
+    }
+    manual_row_set |= parse_row_ranges(ignore_rules.get("manual_ranges"))
+    column_rules = list(ignore_rules.get("column_rules") or [])
+    return manual_row_set, column_rules
+
+
+def _classify_data_rows(
+    raw_grid: list[tuple[int, list[Any]]],
+    headers: list[str],
+    header_row: int,
+    horizontal_ignored_rows: dict[int, str],
+    ignore_config: tuple[set[int], list[dict[str, Any]]],
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    manual_row_set, column_rules = ignore_config
+    active_rows: list[dict[str, Any]] = []
+    ignored_rows: list[dict[str, Any]] = []
+
+    for row_number, cells in raw_grid:
+        if row_number <= header_row:
+            continue
+
+        values = {
+            header: (cells[idx] if idx < len(cells) else None)
+            for idx, header in enumerate(headers)
         }
-    finally:
-        wb.close()
+        serialized_values = {header: _serialize_cell(val) for header, val in values.items()}
+
+        ignored_entry = evaluate_row_ignore_reason(
+            RowIgnoreContext(
+                row_number=row_number,
+                cells=cells,
+                values=values,
+                serialized_values=serialized_values,
+                horizontal_ignored_rows=horizontal_ignored_rows,
+                manual_row_set=manual_row_set,
+                column_rules=column_rules,
+            )
+        )
+        if ignored_entry is not None:
+            ignored_rows.append(ignored_entry)
+        else:
+            active_rows.append({"row_number": row_number, "values": values})
+
+    return active_rows, ignored_rows
 
 
 def read_table_rows_with_cleanup(
@@ -391,79 +484,28 @@ def read_table_rows_with_cleanup(
     if header_row < 1:
         raise ValueError("header_row must be >= 1.")
 
-    try:
-        wb = load_workbook(path, read_only=False, data_only=True)
-    except Exception as exc:
-        raise InvalidWorkbookError("Invalid or corrupted .xlsx workbook.") from exc
-
-    try:
-        if sheet_name not in wb.sheetnames:
-            raise KeyError(f"Source Table '{sheet_name}' not found.")
-
-        ws = wb[sheet_name]
-        raw_grid: list[tuple[int, list[Any]]] = []
-        headers: list[str] = []
-
-        for row_number, row in enumerate(ws.iter_rows(values_only=True), start=1):
-            row_list = list(row)
-            if row_number == header_row:
-                headers = _extract_headers(row_list)
-            raw_grid.append((row_number, row_list))
-
+    with _open_worksheet(path, sheet_name) as ws:
+        raw_grid, headers = _read_raw_grid(ws, header_row)
         merged_regions = _extract_merged_regions(ws, header_row=header_row, headers=headers)
 
-        # Stage 2: Apply confirmed Merge Fill Rules
-        raw_grid, horizontal_ignored_rows = apply_merge_fill_rules(
-            raw_grid=raw_grid,
-            merged_regions=merged_regions,
-            header_row=header_row,
-            merge_rules=merge_rules,
-        )
+    # Stage 2: Apply confirmed Merge Fill Rules
+    filled_grid, horizontal_ignored_rows = apply_merge_fill_rules(
+        raw_grid=raw_grid,
+        merged_regions=merged_regions,
+        header_row=header_row,
+        merge_rules=merge_rules,
+    )
 
-        # Stage 3: Apply Row Ignore Rules
-        manual_row_set: set[int] = set()
-        column_rules: list[dict[str, Any]] = []
-        if ignore_rules:
-            for r in ignore_rules.get("manual_rows") or []:
-                if isinstance(r, int) and r >= 1:
-                    manual_row_set.add(r)
-            manual_row_set |= parse_row_ranges(ignore_rules.get("manual_ranges"))
-            column_rules = list(ignore_rules.get("column_rules") or [])
-
-        active_rows: list[dict[str, Any]] = []
-        ignored_rows: list[dict[str, Any]] = []
-
-        for row_number, cells in raw_grid:
-            if row_number <= header_row:
-                continue
-
-            values: dict[str, Any] = {}
-            serialized_values: dict[str, Any] = {}
-            for idx, header in enumerate(headers):
-                val = cells[idx] if idx < len(cells) else None
-                values[header] = val
-                serialized_values[header] = _serialize_cell(val)
-
-            ignored_entry = evaluate_row_ignore_reason(
-                RowIgnoreContext(
-                    row_number=row_number,
-                    cells=cells,
-                    values=values,
-                    serialized_values=serialized_values,
-                    horizontal_ignored_rows=horizontal_ignored_rows,
-                    manual_row_set=manual_row_set,
-                    column_rules=column_rules,
-                )
-            )
-            if ignored_entry is not None:
-                ignored_rows.append(ignored_entry)
-                continue
-
-            active_rows.append({"row_number": row_number, "values": values})
-
-        return headers, active_rows, ignored_rows
-    finally:
-        wb.close()
+    # Stage 3: Apply Row Ignore Rules
+    ignore_config = _extract_ignore_config(ignore_rules)
+    active_rows, ignored_rows = _classify_data_rows(
+        raw_grid=filled_grid,
+        headers=headers,
+        header_row=header_row,
+        horizontal_ignored_rows=horizontal_ignored_rows,
+        ignore_config=ignore_config,
+    )
+    return headers, active_rows, ignored_rows
 
 
 def read_table_rows(

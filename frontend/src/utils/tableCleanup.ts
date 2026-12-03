@@ -25,28 +25,56 @@ export function createDefaultIgnoreRules(): RowIgnoreRules {
   };
 }
 
+export function columnLetter(index: number): string {
+  let n = index;
+  let label = '';
+  while (n >= 0) {
+    label = String.fromCharCode((n % 26) + 65) + label;
+    n = Math.floor(n / 26) - 1;
+  }
+  return label;
+}
+
+export function formatCellValue(value: unknown): string {
+  if (value === null || value === undefined) return '';
+  if (typeof value === 'boolean') return value ? 'true' : 'false';
+  return String(value);
+}
+
+export function ruleEquals(a: ColumnGarbageRule, b: ColumnGarbageRule): boolean {
+  return (
+    a.column === b.column &&
+    Boolean(a.match_empty) === Boolean(b.match_empty) &&
+    a.value.trim().toLowerCase() === b.value.trim().toLowerCase()
+  );
+}
+
+export function parseRangeToken(token: string, out: Set<number>): void {
+  if (!token) return;
+  if (!token.includes('-')) {
+    const val = Number.parseInt(token, 10);
+    if (!Number.isNaN(val) && val >= 1) {
+      out.add(val);
+    }
+    return;
+  }
+  const [startStr, endStr] = token.split('-', 2);
+  const start = Number.parseInt(startStr.trim(), 10);
+  const end = Number.parseInt(endStr.trim(), 10);
+  if (Number.isNaN(start) || Number.isNaN(end) || start < 1 || end < start) {
+    return;
+  }
+  const cappedEnd = Math.min(end, start + 10000);
+  for (let r = start; r <= cappedEnd; r += 1) {
+    out.add(r);
+  }
+}
+
 export function parseRowRanges(spec: string | undefined): Set<number> {
   const result = new Set<number>();
   if (!spec) return result;
   for (const part of spec.split(',')) {
-    const token = part.trim();
-    if (!token) continue;
-    if (token.includes('-')) {
-      const [startStr, endStr] = token.split('-', 2);
-      const start = Number.parseInt(startStr.trim(), 10);
-      const end = Number.parseInt(endStr.trim(), 10);
-      if (!Number.isNaN(start) && !Number.isNaN(end) && start >= 1 && end >= start) {
-        const cappedEnd = Math.min(end, start + 10000);
-        for (let r = start; r <= cappedEnd; r += 1) {
-          result.add(r);
-        }
-      }
-    } else {
-      const val = Number.parseInt(token, 10);
-      if (!Number.isNaN(val) && val >= 1) {
-        result.add(val);
-      }
-    }
+    parseRangeToken(part.trim(), result);
   }
   return result;
 }
@@ -78,12 +106,11 @@ export function countUnconfirmedMerges(
   let vertical = 0;
   let horizontal = 0;
   for (const region of regions) {
-    if (resolveMergeAction(region, rules) === 'unconfirmed') {
-      if (region.direction === 'horizontal') {
-        horizontal += 1;
-      } else {
-        vertical += 1;
-      }
+    if (resolveMergeAction(region, rules) !== 'unconfirmed') continue;
+    if (region.direction === 'horizontal') {
+      horizontal += 1;
+    } else {
+      vertical += 1;
     }
   }
   return { total: vertical + horizontal, vertical, horizontal };
@@ -128,171 +155,247 @@ export interface EvaluatedRow {
   is_manual_explicit: boolean;
 }
 
-export function evaluatePreviewRows(
-  rawRows: RawPreviewRow[],
-  headerRow: number,
-  headers: string[],
+export interface EvaluatePreviewRowsInput {
+  rawRows: RawPreviewRow[];
+  headerRow: number;
+  headers: string[];
+  mergedRegions: MergedRegion[];
+  mergeRules: MergeFillRules;
+  ignoreRules: RowIgnoreRules;
+  maxColumns: number;
+}
+
+export function findRegionForCell(
+  mergedRegions: MergedRegion[],
+  rowNum: number,
+  colNum1Based: number,
+): MergedRegion | null {
+  for (const region of mergedRegions) {
+    const inRow = rowNum >= region.min_row && rowNum <= region.max_row;
+    const inCol = colNum1Based >= region.min_col && colNum1Based <= region.max_col;
+    if (inRow && inCol) {
+      return region;
+    }
+  }
+  return null;
+}
+
+interface EvaluatedCellsResult {
+  cells: EvaluatedCellMeta[];
+  horizontalIgnoreRegion: MergedRegion | null;
+}
+
+export function evaluateRowCells(
+  row: RawPreviewRow,
+  isDataRow: boolean,
+  maxColumns: number,
   mergedRegions: MergedRegion[],
   mergeRules: MergeFillRules,
-  ignoreRules: RowIgnoreRules,
-  maxColumns: number,
-): EvaluatedRow[] {
-  const explicitManual = new Set(ignoreRules.manual_rows);
-  const rangeManual = parseRowRanges(ignoreRules.manual_ranges);
-
-  // Build quick lookup of cell -> region
-  const findRegion = (rowNum: number, colNum1Based: number): MergedRegion | null => {
-    for (const region of mergedRegions) {
-      if (
-        rowNum >= region.min_row &&
-        rowNum <= region.max_row &&
-        colNum1Based >= region.min_col &&
-        colNum1Based <= region.max_col
-      ) {
-        return region;
-      }
-    }
-    return null;
-  };
-
-  return rawRows.map((row) => {
-    const isDataRow = row.row_number > headerRow;
-    let horizontalIgnoreRegion: MergedRegion | null = null;
-
-    const evaluatedCells: EvaluatedCellMeta[] = Array.from({ length: maxColumns }).map((_, colIdx) => {
-      const colNum = colIdx + 1;
-      const rawVal = colIdx < row.cells.length ? row.cells[colIdx] : null;
-      const region = isDataRow ? findRegion(row.row_number, colNum) : null;
-      if (!region) {
-        return {
-          value: rawVal,
-          filledByMerge: false,
-          mergeRegion: null,
-          mergeAction: null,
-          isMergeAnchor: false,
-        };
-      }
-      const action = resolveMergeAction(region, mergeRules);
-      const isAnchor = row.row_number === region.min_row && colNum === region.min_col;
-      if (action === 'ignore_row') {
-        horizontalIgnoreRegion = region;
-      }
-      if (action === 'fill' && !isAnchor) {
-        return {
-          value: region.anchor_value,
-          filledByMerge: true,
-          mergeRegion: region,
-          mergeAction: action,
-          isMergeAnchor: false,
-        };
-      }
+): EvaluatedCellsResult {
+  let horizontalIgnoreRegion: MergedRegion | null = null;
+  const cells: EvaluatedCellMeta[] = Array.from({ length: maxColumns }).map((_, colIdx) => {
+    const colNum = colIdx + 1;
+    const rawVal = colIdx < row.cells.length ? row.cells[colIdx] : null;
+    const region = isDataRow ? findRegionForCell(mergedRegions, row.row_number, colNum) : null;
+    if (!region) {
       return {
         value: rawVal,
         filledByMerge: false,
+        mergeRegion: null,
+        mergeAction: null,
+        isMergeAnchor: false,
+      };
+    }
+    const action = resolveMergeAction(region, mergeRules);
+    const isAnchor = row.row_number === region.min_row && colNum === region.min_col;
+    if (action === 'ignore_row') {
+      horizontalIgnoreRegion = region;
+    }
+    if (action === 'fill' && !isAnchor) {
+      return {
+        value: region.anchor_value,
+        filledByMerge: true,
         mergeRegion: region,
         mergeAction: action,
-        isMergeAnchor: isAnchor,
-      };
-    });
-
-    if (!isDataRow) {
-      return {
-        row_number: row.row_number,
-        cells: evaluatedCells,
-        ignored: false,
-        reason_type: null,
-        reason_label: null,
-        matched_rule: null,
-        is_manual_range: false,
-        is_manual_explicit: false,
+        isMergeAnchor: false,
       };
     }
-
-    const effectiveValues = evaluatedCells.map((c) => c.value);
-    const isExplicit = explicitManual.has(row.row_number);
-    const isRange = rangeManual.has(row.row_number);
-
-    if (isBlankCells(effectiveValues)) {
-      return {
-        row_number: row.row_number,
-        cells: evaluatedCells,
-        ignored: true,
-        reason_type: 'blank',
-        reason_label: 'Blank row',
-        matched_rule: null,
-        is_manual_range: isRange,
-        is_manual_explicit: isExplicit,
-      };
-    }
-
-    if (horizontalIgnoreRegion) {
-      const region = horizontalIgnoreRegion as MergedRegion;
-      return {
-        row_number: row.row_number,
-        cells: evaluatedCells,
-        ignored: true,
-        reason_type: 'horizontal_merge',
-        reason_label: `Merged banner (${region.id})`,
-        matched_rule: null,
-        is_manual_range: isRange,
-        is_manual_explicit: isExplicit,
-      };
-    }
-
-    if (isExplicit || isRange) {
-      return {
-        row_number: row.row_number,
-        cells: evaluatedCells,
-        ignored: true,
-        reason_type: 'manual',
-        reason_label: 'Manual',
-        matched_rule: null,
-        is_manual_range: isRange,
-        is_manual_explicit: isExplicit,
-      };
-    }
-
-    for (const rule of ignoreRules.column_rules) {
-      const colIdx = headers.indexOf(rule.column);
-      if (colIdx < 0 || colIdx >= evaluatedCells.length) continue;
-      const cellInfo = normalizeCellText(evaluatedCells[colIdx].value);
-      const targetTrimmed = rule.value.trim();
-      if (rule.match_empty || targetTrimmed === '') {
-        if (cellInfo.isEmpty) {
-          return {
-            row_number: row.row_number,
-            cells: evaluatedCells,
-            ignored: true,
-            reason_type: 'column_rule',
-            reason_label: `Column rule: ${rule.column} = (empty)`,
-            matched_rule: rule,
-            is_manual_range: false,
-            is_manual_explicit: false,
-          };
-        }
-      } else if (!cellInfo.isEmpty && cellInfo.normalized === targetTrimmed.toLowerCase()) {
-        return {
-          row_number: row.row_number,
-          cells: evaluatedCells,
-          ignored: true,
-          reason_type: 'column_rule',
-          reason_label: `Column rule: ${rule.column} = "${targetTrimmed}"`,
-          matched_rule: rule,
-          is_manual_range: false,
-          is_manual_explicit: false,
-        };
-      }
-    }
-
     return {
-      row_number: row.row_number,
-      cells: evaluatedCells,
-      ignored: false,
-      reason_type: null,
-      reason_label: null,
-      matched_rule: null,
-      is_manual_range: false,
-      is_manual_explicit: false,
+      value: rawVal,
+      filledByMerge: false,
+      mergeRegion: region,
+      mergeAction: action,
+      isMergeAnchor: isAnchor,
     };
   });
+  return { cells, horizontalIgnoreRegion };
+}
+
+interface MatchedColumnRuleResult {
+  rule: ColumnGarbageRule;
+  label: string;
+}
+
+export function findMatchingColumnRule(
+  evaluatedCells: EvaluatedCellMeta[],
+  headers: string[],
+  columnRules: ColumnGarbageRule[],
+): MatchedColumnRuleResult | null {
+  for (const rule of columnRules) {
+    const colIdx = headers.indexOf(rule.column);
+    if (colIdx < 0 || colIdx >= evaluatedCells.length) continue;
+    const cellInfo = normalizeCellText(evaluatedCells[colIdx].value);
+    const targetTrimmed = rule.value.trim();
+    const matchesEmpty = rule.match_empty || targetTrimmed === '';
+    if (matchesEmpty && cellInfo.isEmpty) {
+      return { rule, label: `Column rule: ${rule.column} = (empty)` };
+    }
+    if (!matchesEmpty && !cellInfo.isEmpty && cellInfo.normalized === targetTrimmed.toLowerCase()) {
+      return { rule, label: `Column rule: ${rule.column} = "${targetTrimmed}"` };
+    }
+  }
+  return null;
+}
+
+interface RowEvaluationContext {
+  headerRow: number;
+  headers: string[];
+  mergedRegions: MergedRegion[];
+  mergeRules: MergeFillRules;
+  columnRules: ColumnGarbageRule[];
+  explicitManual: Set<number>;
+  rangeManual: Set<number>;
+  maxColumns: number;
+}
+
+function makeEvaluatedRow(
+  rowNumber: number,
+  cells: EvaluatedCellMeta[],
+  overrides: Partial<EvaluatedRow> = {},
+): EvaluatedRow {
+  return {
+    row_number: rowNumber,
+    cells,
+    ignored: false,
+    reason_type: null,
+    reason_label: null,
+    matched_rule: null,
+    is_manual_range: false,
+    is_manual_explicit: false,
+    ...overrides,
+  };
+}
+
+export function evaluateSingleRow(row: RawPreviewRow, ctx: RowEvaluationContext): EvaluatedRow {
+  const isDataRow = row.row_number > ctx.headerRow;
+  const { cells, horizontalIgnoreRegion } = evaluateRowCells(
+    row,
+    isDataRow,
+    ctx.maxColumns,
+    ctx.mergedRegions,
+    ctx.mergeRules,
+  );
+  if (!isDataRow) {
+    return makeEvaluatedRow(row.row_number, cells);
+  }
+
+  const isExplicit = ctx.explicitManual.has(row.row_number);
+  const isRange = ctx.rangeManual.has(row.row_number);
+
+  if (isBlankCells(cells.map((c) => c.value))) {
+    return makeEvaluatedRow(row.row_number, cells, {
+      ignored: true,
+      reason_type: 'blank',
+      reason_label: 'Blank row',
+      is_manual_range: isRange,
+      is_manual_explicit: isExplicit,
+    });
+  }
+
+  if (horizontalIgnoreRegion) {
+    return makeEvaluatedRow(row.row_number, cells, {
+      ignored: true,
+      reason_type: 'horizontal_merge',
+      reason_label: `Merged banner (${horizontalIgnoreRegion.id})`,
+      is_manual_range: isRange,
+      is_manual_explicit: isExplicit,
+    });
+  }
+
+  if (isExplicit || isRange) {
+    return makeEvaluatedRow(row.row_number, cells, {
+      ignored: true,
+      reason_type: 'manual',
+      reason_label: 'Manual',
+      is_manual_range: isRange,
+      is_manual_explicit: isExplicit,
+    });
+  }
+
+  const matched = findMatchingColumnRule(cells, ctx.headers, ctx.columnRules);
+  if (matched) {
+    return makeEvaluatedRow(row.row_number, cells, {
+      ignored: true,
+      reason_type: 'column_rule',
+      reason_label: matched.label,
+      matched_rule: matched.rule,
+    });
+  }
+
+  return makeEvaluatedRow(row.row_number, cells);
+}
+
+export function evaluatePreviewRows(input: EvaluatePreviewRowsInput): EvaluatedRow[] {
+  const ctx: RowEvaluationContext = {
+    headerRow: input.headerRow,
+    headers: input.headers,
+    mergedRegions: input.mergedRegions,
+    mergeRules: input.mergeRules,
+    columnRules: input.ignoreRules.column_rules,
+    explicitManual: new Set(input.ignoreRules.manual_rows),
+    rangeManual: parseRowRanges(input.ignoreRules.manual_ranges),
+    maxColumns: input.maxColumns,
+  };
+  return input.rawRows.map((row) => evaluateSingleRow(row, ctx));
+}
+
+export interface PopoverRuleInfo {
+  candidateRule: ColumnGarbageRule;
+  isActive: boolean;
+  matchingCount: number;
+  displayValue: string;
+}
+
+export function computePopoverRuleInfo(
+  columnHeader: string,
+  colIdx: number,
+  rawValue: unknown,
+  headerRow: number,
+  evaluatedRows: EvaluatedRow[],
+  activeColumnRules: ColumnGarbageRule[],
+): PopoverRuleInfo {
+  const cellInfo = normalizeCellText(rawValue);
+  const candidateRule: ColumnGarbageRule = {
+    column: columnHeader,
+    value: cellInfo.isEmpty ? '' : cellInfo.display,
+    match_empty: cellInfo.isEmpty,
+  };
+  const isActive = activeColumnRules.some((r) => ruleEquals(r, candidateRule));
+  let matchingCount = 0;
+  for (const row of evaluatedRows) {
+    if (row.row_number <= headerRow) continue;
+    const cell = row.cells[colIdx];
+    if (!cell) continue;
+    const info = normalizeCellText(cell.value);
+    const matches = candidateRule.match_empty
+      ? info.isEmpty
+      : !info.isEmpty && info.normalized === cellInfo.normalized;
+    if (matches) matchingCount += 1;
+  }
+  return {
+    candidateRule,
+    isActive,
+    matchingCount,
+    displayValue: cellInfo.isEmpty ? '(empty)' : `"${cellInfo.display}"`,
+  };
 }

@@ -8,7 +8,7 @@ from pydantic import BaseModel, Field, field_validator
 from backend.app.api.cleanup_schemas import ColumnGarbageRuleDTO, MergeFillRulesDTO
 from backend.app.mapping.engine import FieldMappingRule
 from backend.app.mapping.matcher import match_profiles
-from backend.app.storage.profiles import ProfileRepository
+from backend.app.storage.profiles import ProfileRepository, ProfileWriteData
 
 
 class MappingProfileWriteDTO(BaseModel):
@@ -62,6 +62,17 @@ def _repo(request: Request) -> ProfileRepository:
     return request.app.state.profile_repo
 
 
+def _to_write_data(payload: MappingProfileWriteDTO) -> ProfileWriteData:
+    return ProfileWriteData(
+        name=payload.name,
+        schema_id=payload.schema_id,
+        source_headers=payload.source_headers,
+        mappings=[m.model_dump() for m in payload.mappings],
+        column_ignore_rules=[r.model_dump() for r in payload.column_ignore_rules],
+        merge_rules=payload.merge_rules.model_dump() if payload.merge_rules else None,
+    )
+
+
 @router.get("", response_model=list[MappingProfileDTO])
 def list_profiles(
     request: Request,
@@ -72,14 +83,7 @@ def list_profiles(
 
 @router.post("", response_model=MappingProfileDTO, status_code=status.HTTP_201_CREATED)
 def create_profile(payload: MappingProfileWriteDTO, request: Request) -> dict[str, Any]:
-    return _repo(request).create_profile(
-        name=payload.name,
-        schema_id=payload.schema_id,
-        source_headers=payload.source_headers,
-        mappings=[m.model_dump() for m in payload.mappings],
-        column_ignore_rules=[r.model_dump() for r in payload.column_ignore_rules],
-        merge_rules=payload.merge_rules.model_dump() if payload.merge_rules else None,
-    )
+    return _repo(request).create_profile(_to_write_data(payload))
 
 
 @router.post("/match", response_model=list[ProfileMatchResultDTO])
@@ -102,15 +106,7 @@ def update_profile(
     payload: MappingProfileWriteDTO,
     request: Request,
 ) -> dict[str, Any]:
-    updated = _repo(request).update_profile(
-        profile_id=profile_id,
-        name=payload.name,
-        schema_id=payload.schema_id,
-        source_headers=payload.source_headers,
-        mappings=[m.model_dump() for m in payload.mappings],
-        column_ignore_rules=[r.model_dump() for r in payload.column_ignore_rules],
-        merge_rules=payload.merge_rules.model_dump() if payload.merge_rules else None,
-    )
+    updated = _repo(request).update_profile(profile_id, _to_write_data(payload))
     if not updated:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Mapping Profile not found.")
     return updated
