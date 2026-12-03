@@ -419,3 +419,137 @@ def test_independent_per_table_mappings_combined_into_single_output_array(tmp_pa
     assert res_p2.json()["records"] == [
         {"product": {"sku": "B-1", "price": 30.5}, "vendor": "Vendor B"},
     ]
+
+
+def test_manual_row_ignores_ranges_and_blank_rows_excluded_before_validation(tmp_path: Path) -> None:
+    client = make_client(tmp_path)
+
+    upload_id = upload_xlsx(
+        client,
+        "catalog_with_notes.xlsx",
+        {
+            "Catalog": [
+                ["SKU", "Price"],  # Row 1 (header)
+                ["NOTE: Draft pricing", "not-a-number"],  # Row 2 (manual_rows)
+                [None, "   "],  # Row 3 (blank)
+                ["SKU-1", "19.99"],  # Row 4 (active valid -> first sample row)
+                ["Disclaimer line 1", "bad"],  # Row 5 (manual_ranges 5-6)
+                ["Disclaimer line 2", None],  # Row 6 (manual_ranges 5-6)
+                ["SKU-2", "not-a-price"],  # Row 7 (active invalid)
+                ["SKU-3", "42.00"],  # Row 8 (active valid)
+            ]
+        },
+    )
+
+    fields = [
+        {"path": "product.sku", "type": "string", "required": True, "default": None},
+        {"path": "product.price", "type": "number", "required": True, "default": None},
+    ]
+    mappings = [
+        {"target_path": "product.sku", "source_columns": ["SKU"]},
+        {"target_path": "product.price", "source_columns": ["Price"]},
+    ]
+
+    res = client.post(
+        "/api/transform/preview",
+        json={
+            "fields": fields,
+            "tables": [
+                {
+                    "upload_id": upload_id,
+                    "source_file": "catalog_with_notes.xlsx",
+                    "sheet": "Catalog",
+                    "header_row": 1,
+                    "mappings": mappings,
+                    "ignore_rules": {
+                        "manual_rows": [2],
+                        "manual_ranges": "1, 5-6, 99, invalid, 8-5",
+                        "column_rules": [],
+                    },
+                }
+            ],
+            "page": 1,
+            "page_size": 25,
+        },
+    )
+    assert res.status_code == 200
+    body = res.json()
+
+    # Only rows 4, 7, 8 remain active; invalid values on ignored rows 2, 5, 6 do not trigger errors
+    assert body["total_rows"] == 3
+    assert body["valid_rows"] == 2
+    assert body["invalid_rows"] == 1
+    assert [m["row_number"] for m in body["row_meta"]] == [4, 7, 8]
+    assert [e["row_number"] for e in body["errors"]] == [7]
+    assert body["records"] == [
+        {"product": {"sku": "SKU-1", "price": 19.99}},
+        {"product": {"sku": "SKU-2", "price": None}},
+        {"product": {"sku": "SKU-3", "price": 42.0}},
+    ]
+
+    # Ignored rows metadata (header row 1 is never included)
+    assert body["ignored_count"] == 4
+    assert [(r["row_number"], r["reason_type"], r["reason_label"]) for r in body["ignored_rows"]] == [
+        (2, "manual", "Manual"),
+        (3, "blank", "Blank row"),
+        (5, "manual", "Manual"),
+        (6, "manual", "Manual"),
+    ]
+    assert body["ignored_rows"][0]["source_file"] == "catalog_with_notes.xlsx"
+    assert body["ignored_rows"][0]["sheet"] == "Catalog"
+    assert body["ignored_rows"][0]["table_id"] == f"{upload_id}::Catalog"
+    assert body["ignored_rows"][0]["raw_values"] == {"SKU": "NOTE: Draft pricing", "Price": "not-a-number"}
+
+    # Step 3 live Row 1 sample preview (page=1, page_size=1) skips ignored & blank rows
+    sample_res = client.post(
+        "/api/transform/preview",
+        json={
+            "fields": fields,
+            "tables": [
+                {
+                    "upload_id": upload_id,
+                    "source_file": "catalog_with_notes.xlsx",
+                    "sheet": "Catalog",
+                    "header_row": 1,
+                    "mappings": mappings,
+                    "ignore_rules": {
+                        "manual_rows": [2],
+                        "manual_ranges": "5-6",
+                        "column_rules": [],
+                    },
+                }
+            ],
+            "page": 1,
+            "page_size": 1,
+        },
+    )
+    assert sample_res.status_code == 200
+    sample_body = sample_res.json()
+    assert sample_body["records"] == [{"product": {"sku": "SKU-1", "price": 19.99}}]
+    assert sample_body["row_meta"][0]["row_number"] == 4
+
+    # Backward-compatible default when ignore_rules is omitted: blank rows are still excluded
+    default_res = client.post(
+        "/api/transform/preview",
+        json={
+            "fields": fields,
+            "tables": [
+                {
+                    "upload_id": upload_id,
+                    "source_file": "catalog_with_notes.xlsx",
+                    "sheet": "Catalog",
+                    "header_row": 1,
+                    "mappings": mappings,
+                }
+            ],
+            "page": 1,
+            "page_size": 25,
+        },
+    )
+    assert default_res.status_code == 200
+    default_body = default_res.json()
+    assert default_body["ignored_count"] == 1
+    assert default_body["ignored_rows"][0]["row_number"] == 3
+    assert default_body["ignored_rows"][0]["reason_type"] == "blank"
+    assert default_body["total_rows"] == 6
+

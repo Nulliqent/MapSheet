@@ -261,4 +261,84 @@ describe('Step 3: Map Fields (Inline Transform Pipeline)', () => {
     // 5. Date format input is rendered for date fields
     expect(screen.getByLabelText(/date format for product\.listed_at/i)).toBeInTheDocument();
   });
+
+  it('forwards Step 2 manual ignore_rules to live Row 1 sample preview so ignored rows are skipped', async () => {
+    const previewWithIgnoredFirstRow: SheetPreview = {
+      upload_id: 'upload-a',
+      sheet: 'Catalog',
+      header_row: 1,
+      headers: ['SKU', 'Brand', 'Model', 'Price', 'Listed'],
+      raw_rows: [
+        { row_number: 1, cells: ['SKU', 'Brand', 'Model', 'Price', 'Listed'] },
+        { row_number: 2, cells: ['NOTE: Skip this row', 'Draft', 'Draft', 'bad', null] },
+        { row_number: 3, cells: ['PRD-ACTIVE', 'Acme', 'Widget', '29.99', '2026-03-15'] },
+        { row_number: 4, cells: ['FOOTER', 'End', null, null, null] },
+      ],
+      total_rows: 3,
+      total_sheet_rows: 4,
+      page: 1,
+      page_size: 50,
+      merged_regions: [],
+    };
+
+    mockedApi.previewSheet.mockReset();
+    mockedApi.previewSheet.mockResolvedValueOnce(previewWithIgnoredFirstRow);
+    mockedApi.previewTransform.mockResolvedValue({
+      ...EMPTY_PREVIEW_RESPONSE,
+      records: [
+        {
+          product: { sku: 'PRD-ACTIVE', full_title: null, price: null, listed_at: null },
+          meta: { vendor: null },
+        },
+      ],
+      total_rows: 1,
+      valid_rows: 1,
+      invalid_rows: 0,
+      ignored_count: 2,
+    });
+
+    const user = userEvent.setup();
+    render(<App />);
+    await screen.findByDisplayValue('Product Catalog');
+
+    // Step 2: upload workbook, ignore row 2 via toggle and row 4 via manual range
+    await user.click(screen.getByRole('button', { name: /2\. upload & tables/i }));
+    const fileInput = screen.getByLabelText(/upload \.xlsx source files/i);
+    await user.upload(
+      fileInput,
+      new File(['xlsx-a'], 'vendor_a.xlsx', {
+        type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      }),
+    );
+    await screen.findByText('NOTE: Skip this row');
+
+    await user.click(screen.getByRole('button', { name: /^ignore row 2$/i }));
+    await user.type(screen.getByLabelText(/ignore rows/i), '4');
+
+    // Step 3: verify live Row 1 preview request includes manual ignore_rules
+    await user.click(screen.getByRole('button', { name: /3\. map fields/i }));
+
+    await waitFor(() => {
+      expect(mockedApi.previewTransform).toHaveBeenCalledWith(
+        expect.objectContaining({
+          page: 1,
+          page_size: 1,
+          tables: [
+            expect.objectContaining({
+              upload_id: 'upload-a',
+              sheet: 'Catalog',
+              ignore_rules: {
+                manual_rows: [2],
+                manual_ranges: '4',
+                column_rules: [],
+              },
+            }),
+          ],
+        }),
+      );
+    });
+
+    expect(await screen.findByTestId('sample-value-product.sku')).toHaveTextContent('PRD-ACTIVE');
+  });
 });
+
