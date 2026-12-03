@@ -2,8 +2,8 @@ from __future__ import annotations
 
 from typing import Any, Optional
 
-from fastapi import APIRouter, File, HTTPException, Query, Request, Response, UploadFile, status
-from pydantic import BaseModel
+from fastapi import APIRouter, Depends, File, HTTPException, Query, Request, Response, UploadFile, status
+from pydantic import BaseModel, Field
 
 from backend.app.excel.reader import InvalidWorkbookError, inspect_workbook_bytes, preview_sheet
 from backend.app.storage.uploads import UploadStore
@@ -46,7 +46,19 @@ class SheetPreviewDTO(BaseModel):
     total_sheet_rows: int = 0
     page: int = 1
     page_size: int = 50
-    merged_regions: list[MergedRegionDTO] = []
+    merged_regions: list[MergedRegionDTO] = Field(default_factory=list)
+
+
+class SheetPreviewQuery:
+    def __init__(
+        self,
+        header_row: int = Query(default=1, ge=1),
+        page: int = Query(default=1, ge=1),
+        page_size: int = Query(default=50, ge=1, le=200),
+    ) -> None:
+        self.header_row = header_row
+        self.page = page
+        self.page_size = page_size
 
 
 router = APIRouter(prefix="/api/uploads", tags=["uploads"])
@@ -98,9 +110,7 @@ def get_sheet_preview(
     upload_id: str,
     sheet: str,
     request: Request,
-    header_row: int = Query(default=1, ge=1),
-    page: int = Query(default=1, ge=1),
-    page_size: int = Query(default=50, ge=1, le=200),
+    query: SheetPreviewQuery = Depends(),
 ) -> dict[str, Any]:
     path = _store(request).get_path(upload_id)
     if path is None:
@@ -113,9 +123,9 @@ def get_sheet_preview(
         preview = preview_sheet(
             path,
             sheet_name=sheet,
-            header_row=header_row,
-            page=page,
-            page_size=page_size,
+            header_row=query.header_row,
+            page=query.page,
+            page_size=query.page_size,
         )
     except KeyError as exc:
         raise HTTPException(

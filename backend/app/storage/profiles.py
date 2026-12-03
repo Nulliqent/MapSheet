@@ -3,9 +3,20 @@ from __future__ import annotations
 import json
 import sqlite3
 import uuid
+from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
+
+
+@dataclass(frozen=True)
+class ProfileWriteData:
+    name: str
+    schema_id: str
+    source_headers: list[str]
+    mappings: list[dict[str, Any]]
+    column_ignore_rules: list[dict[str, Any]] = field(default_factory=list)
+    merge_rules: dict[str, Any] | None = None
 
 
 def _utc_now_iso() -> str:
@@ -111,18 +122,10 @@ class ProfileRepository:
             ).fetchone()
         return self._row_to_dict(row) if row else None
 
-    def create_profile(
-        self,
-        name: str,
-        schema_id: str,
-        source_headers: list[str],
-        mappings: list[dict[str, Any]],
-        column_ignore_rules: list[dict[str, Any]] | None = None,
-        merge_rules: dict[str, Any] | None = None,
-    ) -> dict[str, Any]:
+    def create_profile(self, data: ProfileWriteData) -> dict[str, Any]:
         profile_id = str(uuid.uuid4())
         now = _utc_now_iso()
-        ignore_rules = column_ignore_rules or []
+        ignore_rules = data.column_ignore_rules or []
         with self._connect() as conn:
             conn.execute(
                 """
@@ -134,12 +137,12 @@ class ProfileRepository:
                 """,
                 (
                     profile_id,
-                    name,
-                    schema_id,
-                    json.dumps(source_headers),
-                    json.dumps(mappings),
+                    data.name,
+                    data.schema_id,
+                    json.dumps(data.source_headers),
+                    json.dumps(data.mappings),
                     json.dumps(ignore_rules),
-                    json.dumps(merge_rules or {}),
+                    json.dumps(data.merge_rules or {}),
                     now,
                     now,
                 ),
@@ -147,12 +150,12 @@ class ProfileRepository:
             conn.commit()
         return {
             "id": profile_id,
-            "name": name,
-            "schema_id": schema_id,
-            "source_headers": source_headers,
-            "mappings": mappings,
+            "name": data.name,
+            "schema_id": data.schema_id,
+            "source_headers": data.source_headers,
+            "mappings": data.mappings,
             "column_ignore_rules": ignore_rules,
-            "merge_rules": merge_rules,
+            "merge_rules": data.merge_rules,
             "created_at": now,
             "updated_at": now,
         }
@@ -160,18 +163,13 @@ class ProfileRepository:
     def update_profile(
         self,
         profile_id: str,
-        name: str,
-        schema_id: str,
-        source_headers: list[str],
-        mappings: list[dict[str, Any]],
-        column_ignore_rules: list[dict[str, Any]] | None = None,
-        merge_rules: dict[str, Any] | None = None,
+        data: ProfileWriteData,
     ) -> dict[str, Any] | None:
         existing = self.get_profile(profile_id)
         if not existing:
             return None
         now = _utc_now_iso()
-        ignore_rules = column_ignore_rules or []
+        ignore_rules = data.column_ignore_rules or []
         with self._connect() as conn:
             conn.execute(
                 """
@@ -181,12 +179,12 @@ class ProfileRepository:
                 WHERE id = ?
                 """,
                 (
-                    name,
-                    schema_id,
-                    json.dumps(source_headers),
-                    json.dumps(mappings),
+                    data.name,
+                    data.schema_id,
+                    json.dumps(data.source_headers),
+                    json.dumps(data.mappings),
                     json.dumps(ignore_rules),
-                    json.dumps(merge_rules or {}),
+                    json.dumps(data.merge_rules or {}),
                     now,
                     profile_id,
                 ),
@@ -194,12 +192,12 @@ class ProfileRepository:
             conn.commit()
         return {
             "id": profile_id,
-            "name": name,
-            "schema_id": schema_id,
-            "source_headers": source_headers,
-            "mappings": mappings,
+            "name": data.name,
+            "schema_id": data.schema_id,
+            "source_headers": data.source_headers,
+            "mappings": data.mappings,
             "column_ignore_rules": ignore_rules,
-            "merge_rules": merge_rules,
+            "merge_rules": data.merge_rules,
             "created_at": existing["created_at"],
             "updated_at": now,
         }

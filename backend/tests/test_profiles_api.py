@@ -234,3 +234,165 @@ def test_profile_json_export_import_roundtrip(tmp_path: Path) -> None:
     assert imported["id"] != original["id"]
     assert imported["source_headers"] == original["source_headers"]
     assert imported["mappings"] == original["mappings"]
+
+
+def test_mapping_profile_persists_cleanup_rules_across_crud_and_match(tmp_path: Path) -> None:
+    db_path = tmp_path / "wrangler.db"
+    client = TestClient(create_app(db_path=str(db_path)))
+
+    column_rules = [
+        {"column": "Status", "value": "Discontinued", "match_empty": False},
+        {"column": "SKU", "value": "", "match_empty": True},
+    ]
+    merge_rules = {
+        "default_vertical": "fill",
+        "default_horizontal": "ignore_row",
+        "column_overrides": {"Notes": "keep_blank"},
+        "region_overrides": {"A3:A5": "fill"},
+    }
+
+    # Manual row-number/range ignores are session-only and must never be persisted on profiles
+    create_res = client.post(
+        "/api/profiles",
+        json={
+            "name": "Vendor Cleanup Profile",
+            "schema_id": "schema-1",
+            "source_headers": ["SKU", "Status", "Notes", "Price", "Category"],
+            "mappings": [],
+            "column_ignore_rules": column_rules,
+            "merge_rules": merge_rules,
+            "manual_rows": [2, 9],
+            "manual_ranges": "12-15",
+        },
+    )
+    assert create_res.status_code == 201
+    created = create_res.json()
+    assert created["column_ignore_rules"] == column_rules
+    assert created["merge_rules"] == merge_rules
+    assert "manual_rows" not in created
+    assert "manual_ranges" not in created
+
+    # Verify persistence across a fresh app instance + GET + auto-match (>= 60% overlap)
+    fresh_client = TestClient(create_app(db_path=str(db_path)))
+    fetched = fresh_client.get(f"/api/profiles/{created['id']}")
+    assert fetched.status_code == 200
+    assert fetched.json()["column_ignore_rules"] == column_rules
+    assert fetched.json()["merge_rules"] == merge_rules
+
+    match_res = fresh_client.post(
+        "/api/profiles/match",
+        json={
+            "schema_id": "schema-1",
+            "source_headers": ["SKU", "Status", "Notes", "Warehouse"],
+        },
+    )
+    assert match_res.status_code == 200
+    matches = match_res.json()
+    assert len(matches) == 1
+    assert matches[0]["overlap_percent"] == 60
+    assert matches[0]["profile"]["column_ignore_rules"] == column_rules
+    assert matches[0]["profile"]["merge_rules"] == merge_rules
+
+    # Update cleanup rules on the existing profile
+    updated_column_rules = [{"column": "Status", "value": "Archived", "match_empty": False}]
+    updated_merge_rules = {
+        "default_vertical": "keep_blank",
+        "default_horizontal": "ignore_row",
+        "column_overrides": {},
+        "region_overrides": {},
+    }
+    update_res = fresh_client.put(
+        f"/api/profiles/{created['id']}",
+        json={
+            "name": "Vendor Cleanup Profile v2",
+            "schema_id": "schema-1",
+            "source_headers": ["SKU", "Status", "Notes", "Price", "Category"],
+            "mappings": [],
+            "column_ignore_rules": updated_column_rules,
+            "merge_rules": updated_merge_rules,
+        },
+    )
+    assert update_res.status_code == 200
+    assert update_res.json()["column_ignore_rules"] == updated_column_rules
+    assert update_res.json()["merge_rules"] == updated_merge_rules
+
+
+def test_sqlite_startup_auto_migrates_legacy_mapping_profiles_table(tmp_path: Path) -> None:
+    import sqlite3
+
+    db_path = tmp_path / "legacy_wrangler.db"
+    with sqlite3.connect(str(db_path)) as conn:
+        conn.execute(
+            """
+            CREATE TABLE mapping_profiles (
+                id TEXT PRIMARY KEY,
+                name TEXT NOT NULL,
+                schema_id TEXT NOT NULL,
+                source_headers_json TEXT NOT NULL,
+                mappings_json TEXT NOT NULL,
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL
+            )
+            """
+        )
+        conn.execute(
+            """
+            INSERT INTO mapping_profiles (
+                id, name, schema_id, source_headers_json, mappings_json, created_at, updated_at
+            )
+            VALUES (?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                "legacy-profile-1",
+                "Legacy Vendor Profile",
+                "schema-1",
+                '["SKU", "Price", "Status"]',
+                "[]",
+                "2026-01-01T00:00:00+00:00",
+                "2026-01-01T00:00:00+00:00",
+            ),
+        )
+        conn.commit()
+
+    # Booting the app against the legacy SQLite DB must auto-migrate cleanly
+    client = TestClient(create_app(db_path=str(db_path)))
+
+    list_res = client.get("/api/profiles")
+    assert list_res.status_code == 200
+    profiles = list_res.json()
+    assert len(profiles) == 1
+    assert profiles[0]["id"] == "legacy-profile-1"
+    assert profiles[0]["name"] == "Legacy Vendor Profile"
+    assert profiles[0]["column_ignore_rules"] == []
+    assert profiles[0]["merge_rules"] is None
+
+    # Updating the migrated profile with cleanup rules must persist cleanly
+    new_column_rules = [{"column": "Status", "value": "TBD", "match_empty": False}]
+    new_merge_rules = {
+        "default_vertical": "fill",
+        "default_horizontal": "ignore_row",
+        "column_overrides": {},
+        "region_overrides": {},
+    }
+    put_res = client.put(
+        "/api/profiles/legacy-profile-1",
+        json={
+            "name": "Legacy Vendor Profile",
+            "schema_id": "schema-1",
+            "source_headers": ["SKU", "Price", "Status"],
+            "mappings": [],
+            "column_ignore_rules": new_column_rules,
+            "merge_rules": new_merge_rules,
+        },
+    )
+    assert put_res.status_code == 200
+    assert put_res.json()["column_ignore_rules"] == new_column_rules
+    assert put_res.json()["merge_rules"] == new_merge_rules
+
+    # Re-reading from a fresh app instance confirms durable migration
+    fresh_client = TestClient(create_app(db_path=str(db_path)))
+    get_res = fresh_client.get("/api/profiles/legacy-profile-1")
+    assert get_res.status_code == 200
+    assert get_res.json()["column_ignore_rules"] == new_column_rules
+    assert get_res.json()["merge_rules"] == new_merge_rules
+
