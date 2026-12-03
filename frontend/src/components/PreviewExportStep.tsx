@@ -1,13 +1,13 @@
-import { AlertCircle, ChevronLeft, ChevronRight, EyeOff, Table2 } from 'lucide-react';
+import { AlertCircle } from 'lucide-react';
 import { usePreviewExportState } from '../hooks/usePreviewExportState';
 import type {
   FieldMappingRule,
-  PreviewViewMode,
   SelectedSourceTable,
   TargetSchema,
   WorkspaceStep,
 } from '../types/domain';
 import { JsonPreviewPane } from './JsonPreviewPane';
+import { OutputPaneHeader } from './OutputPaneHeader';
 import { OutputRecordsTable } from './OutputRecordsTable';
 import { PreviewSummaryBar } from './PreviewSummaryBar';
 import { Step4IgnoredRowsTable } from './Step4IgnoredRowsTable';
@@ -56,21 +56,13 @@ function EmptyStateCard({
   );
 }
 
-function formatPaneSubtitle(
-  viewMode: PreviewViewMode,
-  ignoredCount: number,
-  ignoredRowsLength: number,
-  filteredTotal: number,
-  startIndex: number,
-  endIndex: number,
-): string {
-  if (viewMode === 'ignored') {
-    if (ignoredCount > ignoredRowsLength) {
-      return `Showing ${ignoredRowsLength} of ${ignoredCount} ignored rows`;
-    }
-    return `${ignoredCount} ignored ${ignoredCount === 1 ? 'row' : 'rows'}`;
-  }
-  return filteredTotal === 0 ? '0 records' : `Showing ${startIndex}–${endIndex} of ${filteredTotal}`;
+function isManualIgnoredRow(
+  selectedTables: SelectedSourceTable[],
+  tableId: string,
+  rowNumber: number,
+): boolean {
+  const tableObj = selectedTables.find((t) => t.id === tableId);
+  return Boolean(tableObj?.ignore_rules?.manual_rows.includes(rowNumber));
 }
 
 export function PreviewExportStep({
@@ -109,6 +101,12 @@ export function PreviewExportStep({
     );
   }
 
+  const onRestoreManualRow = onSelectedTablesChange ? state.handleRestoreManualRow : undefined;
+  const onRemoveColumnRule = onSelectedTablesChange ? state.handleRemoveColumnRule : undefined;
+  const isIgnoredView = state.viewMode === 'ignored';
+  const alertMessage = state.loadError ?? state.exportError;
+  const sectionLabel = isIgnoredView ? 'Ignored Rows table' : 'Output Records table';
+
   return (
     <main className="flex min-h-0 flex-1 flex-col overflow-hidden">
       <PreviewSummaryBar
@@ -127,14 +125,14 @@ export function PreviewExportStep({
         onDownloadJson={() => void state.handleDownloadJson()}
       />
 
-      {(state.loadError || state.exportError) && (
+      {alertMessage && (
         <div
           role="alert"
           className="flex items-center gap-2 border-b px-4 py-2 text-xs"
           style={{ backgroundColor: 'var(--ms-danger-soft)', borderColor: 'var(--ms-danger)', color: 'var(--ms-danger)' }}
         >
           <AlertCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
-          <span>{state.loadError ?? state.exportError}</span>
+          <span>{alertMessage}</span>
         </div>
       )}
 
@@ -162,76 +160,31 @@ export function PreviewExportStep({
 
       <div className="grid min-h-0 flex-1 grid-cols-1 lg:grid-cols-12">
         <section
-          aria-label={state.viewMode === 'ignored' ? 'Ignored Rows table' : 'Output Records table'}
+          aria-label={sectionLabel}
           className="flex min-h-0 flex-col border-r lg:col-span-7"
           style={{ borderColor: 'var(--ms-border)', backgroundColor: 'var(--ms-ground)' }}
         >
-          <div
-            className="flex items-center justify-between border-b px-4 py-2"
-            style={{ backgroundColor: 'var(--ms-surface)', borderColor: 'var(--ms-border)' }}
-          >
-            <div className="flex items-center gap-2">
-              {state.viewMode === 'ignored' ? (
-                <EyeOff className="h-4 w-4" style={{ color: 'var(--ms-warning)' }} aria-hidden="true" />
-              ) : (
-                <Table2 className="h-4 w-4" style={{ color: 'var(--ms-primary)' }} aria-hidden="true" />
-              )}
-              <h2 className="text-xs font-semibold uppercase tracking-wide" style={{ color: 'var(--ms-fg)' }}>
-                {state.viewMode === 'ignored' ? 'Ignored Rows' : 'Output Records'}
-              </h2>
-              <span className="ms-mono text-xs" style={{ color: 'var(--ms-fg-muted)' }}>
-                {formatPaneSubtitle(
-                  state.viewMode,
-                  state.ignoredCount,
-                  state.ignoredRows.length,
-                  state.filteredTotal,
-                  state.startIndex,
-                  state.endIndex,
-                )}
-              </span>
-            </div>
-
-            {state.viewMode !== 'ignored' && (
-              <div className="flex items-center gap-1.5">
-                <button
-                  type="button"
-                  aria-label="Previous page"
-                  disabled={state.page <= 1 || state.loading}
-                  onClick={() => state.setPage((p) => Math.max(1, p - 1))}
-                  className="flex items-center gap-1 rounded border px-2 py-1 text-xs font-medium cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
-                  style={{ borderColor: 'var(--ms-border)', backgroundColor: 'var(--ms-surface)', color: 'var(--ms-fg)' }}
-                >
-                  <ChevronLeft className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>Prev</span>
-                </button>
-                <span className="ms-mono px-1.5 text-xs" style={{ color: 'var(--ms-fg-muted)' }}>
-                  Page {state.page} of {state.totalPages}
-                </span>
-                <button
-                  type="button"
-                  aria-label="Next page"
-                  disabled={state.page >= state.totalPages || state.loading}
-                  onClick={() => state.setPage((p) => Math.min(state.totalPages, p + 1))}
-                  className="flex items-center gap-1 rounded border px-2 py-1 text-xs font-medium cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
-                  style={{ borderColor: 'var(--ms-border)', backgroundColor: 'var(--ms-surface)', color: 'var(--ms-fg)' }}
-                >
-                  <span>Next</span>
-                  <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
-                </button>
-              </div>
-            )}
-          </div>
+          <OutputPaneHeader
+            viewMode={state.viewMode}
+            ignoredCount={state.ignoredCount}
+            ignoredRowsLength={state.ignoredRows.length}
+            filteredTotal={state.filteredTotal}
+            startIndex={state.startIndex}
+            endIndex={state.endIndex}
+            page={state.page}
+            totalPages={state.totalPages}
+            loading={state.loading}
+            onPrevPage={() => state.setPage((p) => Math.max(1, p - 1))}
+            onNextPage={() => state.setPage((p) => Math.min(state.totalPages, p + 1))}
+          />
 
           <div className="min-h-0 flex-1 overflow-auto">
-            {state.viewMode === 'ignored' ? (
+            {isIgnoredView ? (
               <Step4IgnoredRowsTable
                 ignoredRows={state.ignoredRows}
-                canRestoreManualRow={(item) => {
-                  const tableObj = selectedTables.find((t) => t.id === item.table_id);
-                  return Boolean(tableObj?.ignore_rules?.manual_rows.includes(item.row_number));
-                }}
-                onRestoreManualRow={onSelectedTablesChange ? state.handleRestoreManualRow : undefined}
-                onRemoveColumnRule={onSelectedTablesChange ? state.handleRemoveColumnRule : undefined}
+                canRestoreManualRow={(item) => isManualIgnoredRow(selectedTables, item.table_id, item.row_number)}
+                onRestoreManualRow={onRestoreManualRow}
+                onRemoveColumnRule={onRemoveColumnRule}
               />
             ) : (
               <OutputRecordsTable
