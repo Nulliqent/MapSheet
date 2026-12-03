@@ -131,6 +131,50 @@ def resolve_merge_action(
     return str(merge_rules.get("default_vertical") or "unconfirmed")
 
 
+def apply_merge_fill_rules(
+    raw_grid: list[tuple[int, list[Any]]],
+    merged_regions: list[dict[str, Any]],
+    header_row: int,
+    merge_rules: Optional[dict[str, Any]],
+) -> tuple[list[tuple[int, list[Any]]], dict[int, str]]:
+    """Apply confirmed Merge Fill Rules to a raw worksheet grid without mutating input.
+
+    Returns ``(filled_grid, horizontal_ignored_rows)`` where ``horizontal_ignored_rows``
+    maps 1-based data row numbers to the merged region ID that flagged them.
+    """
+    filled_grid: list[tuple[int, list[Any]]] = [(r_num, list(cells)) for r_num, cells in raw_grid]
+    row_lookup = {r_num: cells for r_num, cells in filled_grid}
+    raw_lookup = {r_num: cells for r_num, cells in raw_grid}
+    horizontal_ignored_rows: dict[int, str] = {}
+
+    for region in merged_regions:
+        action = resolve_merge_action(region, merge_rules)
+        if action == "fill":
+            anchor_row = raw_lookup.get(region["min_row"])
+            anchor_col_idx = region["min_col"] - 1
+            anchor_raw = (
+                anchor_row[anchor_col_idx]
+                if anchor_row is not None and 0 <= anchor_col_idx < len(anchor_row)
+                else None
+            )
+            for r in range(region["min_row"], region["max_row"] + 1):
+                if r <= header_row:
+                    continue
+                cells = row_lookup.get(r)
+                if cells is None:
+                    continue
+                while len(cells) < region["max_col"]:
+                    cells.append(None)
+                for c in range(region["min_col"], region["max_col"] + 1):
+                    cells[c - 1] = anchor_raw
+        elif action == "ignore_row":
+            for r in range(region["min_row"], region["max_row"] + 1):
+                if r > header_row:
+                    horizontal_ignored_rows[r] = region["id"]
+
+    return filled_grid, horizontal_ignored_rows
+
+
 def _normalize_match_value(value: Any) -> tuple[bool, str]:
     """Return (is_empty, normalized_lowercase_trimmed_str)."""
     if value is None:
@@ -262,27 +306,12 @@ def read_table_rows_with_cleanup(
         merged_regions = _extract_merged_regions(ws, header_row=header_row, headers=headers)
 
         # Stage 2: Apply confirmed Merge Fill Rules
-        horizontal_ignored_rows: dict[int, str] = {}
-        row_lookup = {r_num: cells for r_num, cells in raw_grid}
-
-        for region in merged_regions:
-            action = resolve_merge_action(region, merge_rules)
-            if action == "fill":
-                anchor_raw = ws.cell(row=region["min_row"], column=region["min_col"]).value
-                for r in range(region["min_row"], region["max_row"] + 1):
-                    if r <= header_row:
-                        continue
-                    cells = row_lookup.get(r)
-                    if cells is None:
-                        continue
-                    while len(cells) < region["max_col"]:
-                        cells.append(None)
-                    for c in range(region["min_col"], region["max_col"] + 1):
-                        cells[c - 1] = anchor_raw
-            elif action == "ignore_row":
-                for r in range(region["min_row"], region["max_row"] + 1):
-                    if r > header_row:
-                        horizontal_ignored_rows[r] = region["id"]
+        raw_grid, horizontal_ignored_rows = apply_merge_fill_rules(
+            raw_grid=raw_grid,
+            merged_regions=merged_regions,
+            header_row=header_row,
+            merge_rules=merge_rules,
+        )
 
         # Stage 3: Apply Row Ignore Rules
         manual_row_set: set[int] = set()
