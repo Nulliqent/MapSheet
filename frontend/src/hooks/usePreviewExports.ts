@@ -12,6 +12,8 @@ import { downloadJsonFile, slugifyFilename } from '../utils/jsonPreview';
 
 interface UsePreviewExportsOptions {
   schema: TargetSchema | null;
+  /** Filename base for downloads and JSON Compare handoff; defaults to the schema name. */
+  exportName?: string;
   tableInputs: TableTransformInput[];
   exportMode: ExportMode;
   pretty: boolean;
@@ -25,6 +27,7 @@ interface UsePreviewExportsOptions {
 
 export function usePreviewExports({
   schema,
+  exportName,
   tableInputs,
   exportMode,
   pretty,
@@ -84,9 +87,9 @@ export function usePreviewExports({
     if (!schema) return;
     await runExportStep('download', 'Failed to export JSON.', async () => {
       const result = await exportPayload(pretty);
-      downloadJsonFile(result.jsonText, `${slugifyFilename(schema.name)}.json`);
+      downloadJsonFile(result.jsonText, `${slugifyFilename(exportName ?? schema.name)}.json`);
     });
-  }, [schema, pretty, exportPayload, runExportStep]);
+  }, [schema, exportName, pretty, exportPayload, runExportStep]);
 
   const handleCopyJson = useCallback(async () => {
     if (!schema) return;
@@ -108,10 +111,10 @@ export function usePreviewExports({
       if (!schema || !onSendToJsonCompare || totalRows === 0) return;
       await runExportStep('compare', 'Failed to send JSON to JSON Compare.', async () => {
         const result = await exportPayload(true);
-        onSendToJsonCompare(result.jsonText, target, `${slugifyFilename(schema.name)}.json`);
+        onSendToJsonCompare(result.jsonText, target, `${slugifyFilename(exportName ?? schema.name)}.json`);
       });
     },
-    [schema, onSendToJsonCompare, totalRows, exportPayload, runExportStep],
+    [schema, exportName, onSendToJsonCompare, totalRows, exportPayload, runExportStep],
   );
 
   return useMemo(

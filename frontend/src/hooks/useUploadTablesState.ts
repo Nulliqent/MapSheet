@@ -39,6 +39,21 @@ export function useUploadTablesState({
     selectedTablesRef.current = selectedTables;
   }, [selectedTables]);
 
+  const uploadedFilesRef = useRef(uploadedFiles);
+  useEffect(() => {
+    uploadedFilesRef.current = uploadedFiles;
+  }, [uploadedFiles]);
+
+  const commitUploadedFiles = useCallback(
+    (next: UploadedSourceFile[]) => {
+      uploadedFilesRef.current = next;
+      onUploadedFilesChange(next);
+    },
+    [onUploadedFilesChange],
+  );
+  const getUploadedFiles = useCallback(() => uploadedFilesRef.current, []);
+  const getSelectedTables = useCallback(() => selectedTablesRef.current, []);
+
   const commitSelectedTables = useCallback(
     (next: SelectedSourceTable[]) => {
       selectedTablesRef.current = next;
@@ -92,16 +107,23 @@ export function useUploadTablesState({
     onMergeRulesChange: cleanup.handleMergeRulesChange,
   });
 
-  const { setFocused, setPreview, resetLoadedSheetKey } = sheetPreview;
+  const { setFocused, setPreview, resetLoadedSheetKey, seedPreview } = sheetPreview;
   const clearPreview = useCallback(() => setPreview(null), [setPreview]);
 
+  const focusedRef = useRef(sheetPreview.focused);
+  useEffect(() => {
+    focusedRef.current = sheetPreview.focused;
+  }, [sheetPreview.focused]);
+  const getFocused = useCallback(() => focusedRef.current, []);
+
   const fileActions = useUploadFileActions({
-    uploadedFiles,
-    selectedTables,
-    focused: sheetPreview.focused,
-    onUploadedFilesChange,
+    getUploadedFiles,
+    getSelectedTables,
+    getFocused,
+    onUploadedFilesChange: commitUploadedFiles,
     commitSelectedTables,
     onFocusedChange: setFocused,
+    onSeedFocusPreview: seedPreview,
     onClearPreview: clearPreview,
     onResetLoadedSheetKey: resetLoadedSheetKey,
     onError: setError,

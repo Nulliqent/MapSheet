@@ -18,6 +18,8 @@ import {
   summarizePreviewMetrics,
   toTableTransformInputs,
 } from '../utils/jsonPreview';
+import { ALL_SCOPE } from '../utils/outputScope';
+import { useOutputScope } from './useOutputScope';
 import {
   removeColumnRuleFromTables,
   removeManualRowFromTables,
@@ -37,6 +39,7 @@ export function resolveNextPage(
 export const DEFAULT_STEP4_SETTINGS: Step4PreviewSettings = {
   page: 1,
   viewMode: 'all',
+  scope: ALL_SCOPE,
   exportMode: 'fallback',
   pretty: true,
 };
@@ -69,7 +72,6 @@ export function usePreviewExportState({
   const { page, viewMode, exportMode, pretty } = activeSettings;
   const onlyErrors = viewMode === 'errors';
 
-
   const applySettingsUpdate = useCallback(
     (updater: (prev: Step4PreviewSettings) => Step4PreviewSettings) => {
       const updateFn = onSettingsChange ?? setLocalSettings;
@@ -77,6 +79,14 @@ export function usePreviewExportState({
     },
     [onSettingsChange],
   );
+
+  const { effectiveScope, scopedTables, scopeOptions, exportName, handleScopeChange } =
+    useOutputScope({
+      scope: activeSettings.scope,
+      selectedTables,
+      schemaName: schema?.name ?? '',
+      applySettingsUpdate,
+    });
 
   const setPage = useCallback(
     (next: number | ((prev: number) => number)) => {
@@ -103,8 +113,8 @@ export function usePreviewExportState({
   );
 
   const tableInputs: TableTransformInput[] = useMemo(
-    () => toTableTransformInputs(selectedTables, tableMappings),
-    [selectedTables, tableMappings],
+    () => toTableTransformInputs(scopedTables, tableMappings),
+    [scopedTables, tableMappings],
   );
 
   const { preview, loading, loadError } = useTransformPreviewQuery(
@@ -135,6 +145,7 @@ export function usePreviewExportState({
 
   const exportsState = usePreviewExports({
     schema,
+    exportName,
     tableInputs,
     exportMode,
     pretty,
@@ -179,6 +190,9 @@ export function usePreviewExportState({
       page,
       setPage,
       viewMode,
+      effectiveScope,
+      scopeOptions,
+      scopedTableCount: scopedTables.length,
       onlyErrors,
       exportMode,
       setExportMode,
@@ -195,6 +209,7 @@ export function usePreviewExportState({
       jsonPreviewTotalChars: jsonPreview.totalChars,
       ...metrics,
       handleViewModeChange,
+      handleScopeChange,
       handleRestoreManualRow,
       handleRemoveColumnRule,
     }),
@@ -202,6 +217,9 @@ export function usePreviewExportState({
       page,
       setPage,
       viewMode,
+      effectiveScope,
+      scopeOptions,
+      scopedTables.length,
       onlyErrors,
       exportMode,
       setExportMode,
@@ -215,6 +233,7 @@ export function usePreviewExportState({
       jsonPreview,
       metrics,
       handleViewModeChange,
+      handleScopeChange,
       handleRestoreManualRow,
       handleRemoveColumnRule,
     ],

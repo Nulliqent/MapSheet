@@ -270,8 +270,8 @@ describe('Round 6 uploadTables helpers & useUploadFileActions', () => {
 
     const { result } = renderHook(() =>
       useUploadFileActions({
-        uploadedFiles: [FILE_A],
-        selectedTables: [
+        getUploadedFiles: () => [FILE_A],
+        getSelectedTables: () => [
           {
             id: 'u1::Sheet1',
             upload_id: 'u1',
@@ -282,10 +282,11 @@ describe('Round 6 uploadTables helpers & useUploadFileActions', () => {
             total_rows: 10,
           },
         ],
-        focused: { upload_id: 'u1', filename: 'vendor_a.xlsx', sheet: 'Sheet1' },
+        getFocused: () => ({ upload_id: 'u1', filename: 'vendor_a.xlsx', sheet: 'Sheet1' }),
         onUploadedFilesChange,
         commitSelectedTables,
         onFocusedChange,
+        onSeedFocusPreview: vi.fn(),
         onClearPreview,
         onResetLoadedSheetKey,
         onError,

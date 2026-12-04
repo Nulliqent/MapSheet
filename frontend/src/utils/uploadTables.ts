@@ -84,31 +84,52 @@ export function createInitialTableEntry(
   };
 }
 
-export function resolvePostUploadSelection(
-  uploaded: UploadedSourceFile[],
-  hasSelectedTables: boolean,
-  hasFocusedSheet: boolean,
-): { initialTable: SelectedSourceTable | null; nextFocus: FocusedSheet | null } {
-  const firstFile = uploaded[0];
-  const firstSheet = firstFile?.sheets[0];
-  if (!firstFile || !firstSheet) {
-    return { initialTable: null, nextFocus: null };
+export interface BatchSelectionInput {
+  uploaded: UploadedSourceFile[];
+  existingTables: SelectedSourceTable[];
+  /** Previews fetched at upload time for every auto-selected sheet, keyed by table id. */
+  previews: ReadonlyMap<string, SheetPreview>;
+}
+
+export interface BatchSelectionResult {
+  nextTables: SelectedSourceTable[];
+  nextFocus: FocusedSheet | null;
+  /** Filenames whose first Source Table could not be auto-selected because its preview was unavailable. */
+  unselectedFilenames: string[];
+}
+
+/** Uploaded files that contribute an auto-selected first sheet, in upload order (first = focus preference). */
+export function getAutoSelectCandidates(uploaded: UploadedSourceFile[]): UploadedSourceFile[] {
+  return uploaded.filter((f) => f.sheets.length > 0);
+}
+
+/**
+ * Appends the first sheet of every newly uploaded Source File to the existing selection
+ * (never touching existing entries) and focuses the first newly selected file's first sheet.
+ * A sheet is only auto-selected once its preview (and so its merged regions) is known, so
+ * Merge Fill Rule confirmation can never be bypassed by an unhydrated table.
+ */
+export function resolveBatchSelection({
+  uploaded,
+  existingTables,
+  previews,
+}: BatchSelectionInput): BatchSelectionResult {
+  const nextTables = [...existingTables];
+  const unselectedFilenames: string[] = [];
+  let nextFocus: FocusedSheet | null = null;
+  for (const file of getAutoSelectCandidates(uploaded)) {
+    const sheet = file.sheets[0];
+    const id = makeTableId(file.upload_id, sheet.name);
+    if (nextTables.some((t) => t.id === id)) continue;
+    const preview = previews.get(id);
+    if (!preview) {
+      unselectedFilenames.push(file.filename);
+      continue;
+    }
+    nextTables.push(createInitialTableEntry(file, sheet.name, sheet.row_count, preview, true));
+    nextFocus ??= { upload_id: file.upload_id, filename: file.filename, sheet: sheet.name };
   }
-  const focus: FocusedSheet = {
-    upload_id: firstFile.upload_id,
-    filename: firstFile.filename,
-    sheet: firstSheet.name,
-  };
-  if (!hasSelectedTables) {
-    return {
-      initialTable: createInitialTableEntry(firstFile, firstSheet.name, firstSheet.row_count),
-      nextFocus: focus,
-    };
-  }
-  return {
-    initialTable: null,
-    nextFocus: hasFocusedSheet ? null : focus,
-  };
+  return { nextTables, nextFocus, unselectedFilenames };
 }
 
 export interface ToggleSheetInTablesInput {

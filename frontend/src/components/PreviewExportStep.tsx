@@ -94,16 +94,19 @@ export function PreviewExportStep({
     <main className="flex min-h-0 flex-1 flex-col overflow-hidden">
       <PreviewSummaryBar
         totalRows={state.totalRows}
-        selectedTableCount={selectedTables.length}
+        selectedTableCount={state.scopedTableCount}
         validRows={state.validRows}
         invalidRows={state.invalidRows}
         ignoredCount={state.ignoredCount}
         viewMode={state.viewMode}
+        scope={state.effectiveScope}
+        scopeOptions={state.scopeOptions}
         exportMode={state.exportMode}
         exportingAction={state.exportingAction}
         copied={state.copied}
         hasBaselineData={hasBaselineData}
         onViewModeChange={state.handleViewModeChange}
+        onScopeChange={state.handleScopeChange}
         onExportModeChange={state.setExportMode}
         onCopyJson={() => void state.handleCopyJson()}
         onDownloadJson={() => void state.handleDownloadJson()}

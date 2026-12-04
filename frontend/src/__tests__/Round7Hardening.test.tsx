@@ -151,12 +151,13 @@ function renderUploadFileActionsHook() {
 
   const hook = renderHook(() =>
     useUploadFileActions({
-      uploadedFiles: [],
-      selectedTables: [],
-      focused: null,
+      getUploadedFiles: () => [],
+      getSelectedTables: () => [],
+      getFocused: () => null,
       onUploadedFilesChange,
       commitSelectedTables,
       onFocusedChange,
+      onSeedFocusPreview: vi.fn(),
       onClearPreview: vi.fn(),
       onResetLoadedSheetKey: vi.fn(),
       onError,
@@ -309,6 +310,14 @@ describe('Round 7 useUploadFileActions', () => {
       sheets: [{ name: 'Data', row_count: 12 }],
     };
     vi.spyOn(apiClient, 'uploadSourceFile').mockResolvedValueOnce(uploadedFile);
+    vi.spyOn(apiClient, 'previewSheet').mockResolvedValueOnce({
+      upload_id: 'u-new',
+      sheet: 'Data',
+      header_row: 1,
+      headers: ['A'],
+      raw_rows: [],
+      total_rows: 12,
+    });
     const { result, onUploadedFilesChange, commitSelectedTables, onFocusedChange, onError, onNotice } =
       renderUploadFileActionsHook();
 
