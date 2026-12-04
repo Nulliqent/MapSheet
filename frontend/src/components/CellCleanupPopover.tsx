@@ -110,7 +110,7 @@ export function CellCleanupPopover({
               {isRuleActive ? 'Remove ignore rule' : 'Ignore matching rows'}
             </span>
           </span>
-          <span className="ms-mono shrink-0 text-[10px] font-semibold">{matchingCount}r</span>
+          <span className="ms-mono shrink-0 text-[10px] font-semibold">{matchingCount} {matchingCount === 1 ? 'row' : 'rows'}</span>
         </button>
 
         {region && (

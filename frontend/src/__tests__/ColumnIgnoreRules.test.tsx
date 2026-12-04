@@ -156,7 +156,7 @@ describe('Column garbage-value Row Ignore Rules via cell-click popover (#14)', (
     expect(within(dialog).getByText(/Row 2 · Status/i)).toBeInTheDocument();
     expect(within(dialog).getByText('"Subtotal"')).toBeInTheDocument();
     // Matches both row 2 ("  Subtotal ") and row 3 ("SUBTOTAL")
-    expect(within(dialog).getByText('2r')).toBeInTheDocument();
+    expect(within(dialog).getByText('2 rows')).toBeInTheDocument();
 
     // Dismiss on Escape
     await user.keyboard('{Escape}');
@@ -187,7 +187,7 @@ describe('Column garbage-value Row Ignore Rules via cell-click popover (#14)', (
     await user.click(within(within(row4).getAllByRole('cell')[1]).getByRole('button'));
     const draftDialog = screen.getByRole('dialog', { name: 'Cell cleanup actions' });
     expect(within(draftDialog).getByText('"Draft"')).toBeInTheDocument();
-    expect(within(draftDialog).getByText('1r')).toBeInTheDocument();
+    expect(within(draftDialog).getByText('1 row')).toBeInTheDocument();
     await user.click(within(draftDialog).getByRole('button', { name: /Ignore matching rows/i }));
 
     expect(screen.getByText('Status = "Draft"')).toBeInTheDocument();
@@ -201,7 +201,7 @@ describe('Column garbage-value Row Ignore Rules via cell-click popover (#14)', (
     const emptyDialog = screen.getByRole('dialog', { name: 'Cell cleanup actions' });
     expect(within(emptyDialog).getByText(/Row 5 · SKU/i)).toBeInTheDocument();
     expect(within(emptyDialog).getByText('(empty)')).toBeInTheDocument();
-    expect(within(emptyDialog).getByText('1r')).toBeInTheDocument();
+    expect(within(emptyDialog).getByText('1 row')).toBeInTheDocument();
     await user.click(within(emptyDialog).getByRole('button', { name: /Ignore matching rows/i }));
 
     expect(screen.getByText('SKU = (empty)')).toBeInTheDocument();
@@ -288,7 +288,7 @@ describe('Column garbage-value Row Ignore Rules via cell-click popover (#14)', (
     const dialog = screen.getByRole('dialog', { name: 'Cell cleanup actions' });
     expect(within(dialog).getByText('"Discontinued"')).toBeInTheDocument();
     // All 3 rows in the merged block (rows 2, 3, 4) match!
-    expect(within(dialog).getByText('3r')).toBeInTheDocument();
+    expect(within(dialog).getByText('3 rows')).toBeInTheDocument();
     await user.click(within(dialog).getByRole('button', { name: /Ignore matching rows/i }));
 
     // All 3 rows in the vertically merged "Discontinued" block are ignored together

@@ -161,11 +161,16 @@ export function SourceFilesRail({
                             </span>
                           )}
                           <span
-                            className="ms-mono text-[11px]"
+                            className="ms-mono whitespace-nowrap text-[11px]"
                             style={{ color: 'var(--ms-fg-muted)' }}
+                            title={
+                              selectedEntry
+                                ? `Header row ${selectedEntry.header_row} · ${sheet.row_count} sheet rows`
+                                : `${sheet.row_count} sheet rows`
+                            }
                           >
-                            {selectedEntry ? `R${selectedEntry.header_row} · ` : ''}
-                            {sheet.row_count}r
+                            {selectedEntry ? `hdr ${selectedEntry.header_row} · ` : ''}
+                            {sheet.row_count} {sheet.row_count === 1 ? 'row' : 'rows'}
                           </span>
                         </span>
                       </button>

@@ -66,7 +66,7 @@ export function RawGridTable({
             return (
               <th
                 key={letter}
-                className="ms-mono min-w-28 border-r last:border-r-0 px-2.5 py-1.5"
+                className="ms-mono min-w-28 whitespace-nowrap border-r last:border-r-0 px-2.5 py-1.5"
                 style={{ borderColor: 'var(--ms-border)' }}
               >
                 <span>{letter}</span>
