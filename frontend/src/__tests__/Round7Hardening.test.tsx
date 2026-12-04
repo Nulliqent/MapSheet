@@ -174,7 +174,11 @@ function renderUploadFileActionsHook() {
   };
 }
 
-describe('Round 7 tableCleanup evaluateSingleRow & computePopoverRuleInfo', () => {
+beforeEach(() => {
+  vi.restoreAllMocks();
+});
+
+describe('Round 7 tableCleanup evaluatePreviewRows', () => {
   it('evaluates header, blank, horizontal merge, manual, column rule, and data rows', () => {
     const { rows } = buildEvaluatedSampleRows();
 
@@ -187,7 +191,9 @@ describe('Round 7 tableCleanup evaluateSingleRow & computePopoverRuleInfo', () =
       [6, false, null],
     ]);
   });
+});
 
+describe('Round 7 tableCleanup computePopoverRuleInfo', () => {
   it('computePopoverRuleInfo reports active column rule metadata', () => {
     const { rows, ignoreRules } = buildEvaluatedSampleRows();
 
@@ -229,11 +235,7 @@ describe('Round 7 tableCleanup evaluateSingleRow & computePopoverRuleInfo', () =
   });
 });
 
-describe('Round 7 schemaIo helpers & useSchemaIoActions', () => {
-  beforeEach(() => {
-    vi.restoreAllMocks();
-  });
-
+describe('Round 7 schemaIo helpers', () => {
   it('applyUpdatedSchema, removeSchemaAndResolveNext, and formatInferredFieldsNotice work cleanly', () => {
     const updatedS2: TargetSchema = { ...SCHEMA_2, name: 'Invoices v2' };
     expect(applyUpdatedSchema([SCHEMA_1, SCHEMA_2], updatedS2)).toEqual([SCHEMA_1, updatedS2]);
@@ -253,7 +255,9 @@ describe('Round 7 schemaIo helpers & useSchemaIoActions', () => {
     expect(formatInferredFieldsNotice(1)).toBe('Inferred 1 field from sample JSON.');
     expect(formatInferredFieldsNotice(3)).toBe('Inferred 3 fields from sample JSON.');
   });
+});
 
+describe('Round 7 useSchemaIoActions', () => {
   it('useSchemaIoActions saves schema updates via applyUpdatedSchema', async () => {
     const updatedSchema: TargetSchema = { ...SCHEMA_1, name: 'Orders v2' };
     vi.spyOn(apiClient, 'updateSchema').mockResolvedValueOnce(updatedSchema);
@@ -297,11 +301,7 @@ describe('Round 7 schemaIo helpers & useSchemaIoActions', () => {
   });
 });
 
-describe('Round 7 useUploadFileActions & ProfileMatchBar syncKey guard', () => {
-  beforeEach(() => {
-    vi.restoreAllMocks();
-  });
-
+describe('Round 7 useUploadFileActions', () => {
   it('useUploadFileActions uploads valid files and preserves mixed-batch rejection errors', async () => {
     const uploadedFile: UploadedSourceFile = {
       upload_id: 'u-new',
@@ -347,7 +347,9 @@ describe('Round 7 useUploadFileActions & ProfileMatchBar syncKey guard', () => {
     expect(onError).toHaveBeenLastCalledWith('Failed to upload Source File.');
     expect(result.current.uploading).toBe(false);
   });
+});
 
+describe('Round 7 ProfileMatchBar syncKey guard', () => {
   it('ProfileMatchBar only resets profileName and messages when syncKey changes', async () => {
     const user = userEvent.setup();
     const props = {
