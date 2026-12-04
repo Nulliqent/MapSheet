@@ -112,7 +112,7 @@ export function JsonDiffRecordRow({ record }: JsonDiffRecordRowProps) {
         </div>
       </td>
 
-      <td className="px-4 py-2.5">
+      <td className="min-w-0 px-4 py-2.5">
         <FieldDiffList
           recordKey={record.key}
           fieldDiffs={record.fieldDiffs}

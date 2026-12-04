@@ -2091,5 +2091,154 @@ describe('JSON Compare: Security & resilience guards', () => {
   });
 });
 
+function setupCompareApiMocks() {
+  vi.clearAllMocks();
+  localStorage.clear();
+  sessionStorage.clear();
+  document.documentElement.removeAttribute('data-theme');
+  mockedApi.listSchemas.mockResolvedValue([SAMPLE_SCHEMA]);
+  mockedApi.uploadSourceFile.mockResolvedValue(FILE_A);
+  mockedApi.previewSheet.mockResolvedValue(PREVIEW_ORDERS);
+  mockedApi.matchProfiles.mockResolvedValue([]);
+}
 
+async function openJsonCompareWithPayloads(baselineJson: string, comparisonJson: string) {
+  const user = userEvent.setup();
+  render(<App />);
+  await screen.findByDisplayValue('Orders Schema');
+  await user.click(screen.getByRole('button', { name: /json compare/i }));
+  fireEvent.change(screen.getByLabelText(/baseline json/i), {
+    target: { value: baselineJson },
+  });
+  fireEvent.change(screen.getByLabelText(/comparison json/i), {
+    target: { value: comparisonJson },
+  });
+  return user;
+}
 
+describe('JSON Compare: Workspace non-shrinking scroll layout (#29)', () => {
+  beforeEach(setupCompareApiMocks);
+
+  it('prevents top-level workspace sections from shrinking or clipping when Diff Results render', async () => {
+    const base = Array.from({ length: 60 }, (_, idx) => ({ id: `REC-${idx + 1}`, val: idx }));
+    const comp = base.map((item, idx) => (idx % 3 === 0 ? { ...item, val: idx + 100 } : item));
+    const user = await openJsonCompareWithPayloads(JSON.stringify(base), JSON.stringify(comp));
+
+    const workspaceMain = screen.getByRole('main');
+    expect(workspaceMain).toHaveClass('flex', 'min-h-0', 'flex-1', 'flex-col', 'overflow-y-auto');
+
+    const controlsSection = screen.getByRole('region', { name: /json compare controls/i });
+    const editorGrid = screen.getByTestId('baseline-editor-pane').parentElement!;
+    const summarySection = screen.getByRole('region', { name: /comparison summary/i });
+    const resultsSection = screen.getByRole('region', { name: /diff results/i });
+
+    expect(editorGrid).toContainElement(screen.getByTestId('comparison-editor-pane'));
+    expect(Array.from(workspaceMain.children)).toEqual([
+      controlsSection,
+      editorGrid,
+      summarySection,
+      resultsSection,
+    ]);
+    for (const section of Array.from(workspaceMain.children)) {
+      expect(section).toHaveClass('shrink-0');
+    }
+
+    expect(screen.getByLabelText(/baseline json/i)).toHaveClass('min-h-[220px]');
+    expect(screen.getByLabelText(/comparison json/i)).toHaveClass('min-h-[220px]');
+    expect(within(resultsSection).getByText('Rows 1–50 of 60')).toBeInTheDocument();
+
+    await user.click(within(resultsSection).getByRole('button', { name: /sorted side-by-side json/i }));
+    expect(within(resultsSection).getByRole('region', { name: /sorted baseline json/i })).toBeInTheDocument();
+    expect(within(resultsSection).getByRole('region', { name: /sorted comparison json/i })).toBeInTheDocument();
+    expect(resultsSection).toHaveClass('shrink-0');
+  });
+});
+
+describe('JSON Compare: Bounded scroll & sticky header on Record Diff Table (#30)', () => {
+  beforeEach(setupCompareApiMocks);
+
+  it('wraps Record Diff Table in max-h-[540px] overflow-auto with a sticky header and keeps controls & pagination outside', async () => {
+    const base = Array.from({ length: 120 }, (_, idx) => ({ id: `REC-${idx + 1}`, val: idx }));
+    const comp = base.map((item, idx) => (idx % 2 === 0 ? { ...item, val: idx + 500 } : item));
+    const user = await openJsonCompareWithPayloads(JSON.stringify(base), JSON.stringify(comp));
+
+    const results = screen.getByRole('region', { name: /diff results/i });
+    const table = within(results).getByRole('table', { name: /record diff table/i });
+    const scrollContainer = table.parentElement!;
+    expect(scrollContainer).toHaveClass('max-h-[540px]', 'overflow-auto');
+
+    const thead = table.querySelector('thead')!;
+    expect(thead).toHaveClass('sticky', 'top-0', 'z-10');
+    expect(thead).toHaveStyle({ backgroundColor: 'var(--ms-surface-subtle)' });
+    expect(within(thead).getByRole('columnheader', { name: /compare key/i })).toBeInTheDocument();
+    expect(within(thead).getByRole('columnheader', { name: /^status$/i })).toBeInTheDocument();
+    expect(within(thead).getByRole('columnheader', { name: /field changes/i })).toBeInTheDocument();
+    expect(table.querySelectorAll('[data-testid="diff-record-key"]')).toHaveLength(50);
+
+    const prevBtn = within(results).getByRole('button', { name: /^prev$/i });
+    const nextBtn = within(results).getByRole('button', { name: /^next$/i });
+    expect(scrollContainer).not.toContainElement(within(results).getByRole('group', { name: /results view/i }));
+    expect(scrollContainer).not.toContainElement(within(results).getByRole('button', { name: /download diff report json/i }));
+    expect(scrollContainer).not.toContainElement(within(results).getByText('Rows 1–50 of 120'));
+    expect(scrollContainer).not.toContainElement(prevBtn);
+    expect(scrollContainer).not.toContainElement(nextBtn);
+
+    await user.click(nextBtn);
+    expect(within(results).getByText('Rows 51–100 of 120')).toBeInTheDocument();
+    await user.click(prevBtn);
+    expect(within(results).getByText('Rows 1–50 of 120')).toBeInTheDocument();
+  });
+});
+
+describe('JSON Compare: Expanded field diffs inside Record Diff Table (#30)', () => {
+  beforeEach(setupCompareApiMocks);
+
+  it('keeps expanded Show next 100 field diffs accessible inside the bounded scroll container', async () => {
+    const baseObj: Record<string, string> = {};
+    const compObj: Record<string, string> = {};
+    for (let i = 1; i <= 150; i += 1) {
+      baseObj[`k_${i}`] = `old_${i}`;
+      compObj[`k_${i}`] = `new_${i}`;
+    }
+    const user = await openJsonCompareWithPayloads(JSON.stringify(baseObj), JSON.stringify(compObj));
+
+    const results = screen.getByRole('region', { name: /diff results/i });
+    const table = within(results).getByRole('table', { name: /record diff table/i });
+    const scrollContainer = table.parentElement!;
+
+    expect(scrollContainer).toHaveClass('max-h-[540px]', 'overflow-auto');
+    expect(within(table).getAllByRole('listitem')).toHaveLength(100);
+
+    await user.click(within(table).getByRole('button', { name: /show next 50/i }));
+    expect(within(table).getAllByRole('listitem')).toHaveLength(150);
+    expect(scrollContainer).not.toContainElement(within(results).getByText('Rows 1–1 of 1'));
+  });
+});
+
+describe('JSON Compare: Long field path and value wrapping (#31)', () => {
+  beforeEach(setupCompareApiMocks);
+
+  it('wraps long dot-paths and before/after values inside Field Changes while preserving overflow-auto fallback', async () => {
+    const longBefore = 'https://example.com/very/long/unbroken/baseline/endpoint/1234567890abcdef';
+    const longAfter = 'https://example.com/very/long/unbroken/comparison/endpoint/fedcba0987654321';
+    const longPath =
+      'organization.international.billing.wire_transfer_instruction_configuration_identifier';
+
+    const base = [{ id: 'ORD-1', organization: { international: { billing: { wire_transfer_instruction_configuration_identifier: longBefore } } } }];
+    const comp = [{ id: 'ORD-1', organization: { international: { billing: { wire_transfer_instruction_configuration_identifier: longAfter } } } }];
+    await openJsonCompareWithPayloads(JSON.stringify(base), JSON.stringify(comp));
+
+    const results = screen.getByRole('region', { name: /diff results/i });
+    const table = within(results).getByRole('table', { name: /record diff table/i });
+    expect(table.parentElement).toHaveClass('overflow-auto');
+
+    const item = within(table).getByRole('listitem');
+    expect(item.closest('td')).toHaveClass('min-w-0');
+    expect(item).toHaveClass('min-w-0', 'flex-wrap');
+    expect(item.closest('div')).toHaveClass('min-w-0');
+
+    expect(within(item).getByText(longPath)).toHaveClass('min-w-0', 'break-all');
+    expect(within(item).getByText(`"${longBefore}"`)).toHaveClass('min-w-0', 'break-all');
+    expect(within(item).getByText(`"${longAfter}"`)).toHaveClass('min-w-0', 'break-all');
+  });
+});

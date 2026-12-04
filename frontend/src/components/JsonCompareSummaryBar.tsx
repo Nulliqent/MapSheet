@@ -37,7 +37,7 @@ export function JsonCompareSummaryBar({
   return (
     <section
       aria-label="Comparison summary"
-      className="flex flex-col gap-2 rounded-md border px-4 py-3"
+      className="flex shrink-0 flex-col gap-2 rounded-md border px-4 py-3"
       style={{
         backgroundColor: 'var(--ms-surface)',
         borderColor: 'var(--ms-border)',

@@ -17,7 +17,7 @@ export function JsonCompareToolbar({
   return (
     <section
       aria-label="JSON Compare controls"
-      className="flex flex-col gap-2.5 rounded-md border px-4 py-2.5"
+      className="flex shrink-0 flex-col gap-2.5 rounded-md border px-4 py-2.5"
       style={{
         backgroundColor: 'var(--ms-surface)',
         borderColor: 'var(--ms-border)',
