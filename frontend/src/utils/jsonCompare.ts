@@ -7,35 +7,36 @@ import type {
   FieldDiff,
   ParsedJsonState,
 } from '../types/jsonCompare';
+import {
+  compareArraysByKey,
+  countMissingKeyItems,
+  getSafeOwnValue,
+  getValueAtPath,
+  hasOwnKey,
+  isPlainObject,
+  MAX_JSON_DEPTH,
+  setSafeOwnProperty,
+  setValueAtPath,
+  sortArrayByKey,
+} from './jsonCompareSort';
+
+export {
+  compareArraysByKey,
+  compareSortValues,
+  compareStringsNatural,
+  discoverCompareKeys,
+  discoverWrapperArrayPaths,
+  getSafeOwnValue,
+  getValueAtPath,
+  hasOwnKey,
+  isPlainObject,
+  MAX_JSON_DEPTH,
+  setSafeOwnProperty,
+  setValueAtPath,
+  sortArrayByKey,
+} from './jsonCompareSort';
 
 export const MAX_JSON_FILE_BYTES = 20 * 1024 * 1024;
-export const MAX_JSON_DEPTH = 64;
-
-export function hasOwnKey(obj: Record<string, unknown>, key: string): boolean {
-  return Object.prototype.hasOwnProperty.call(obj, key);
-}
-
-export function getSafeOwnValue(obj: Record<string, unknown>, key: string): unknown {
-  if (!hasOwnKey(obj, key)) return undefined;
-  return Object.getOwnPropertyDescriptor(obj, key)?.value;
-}
-
-export function setSafeOwnProperty(
-  target: Record<string, unknown>,
-  key: string,
-  value: unknown,
-): void {
-  Object.defineProperty(target, key, {
-    value,
-    enumerable: true,
-    writable: true,
-    configurable: true,
-  });
-}
-
-export function isPlainObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
 
 export function parseJsonInput(raw: string): ParsedJsonState {
   if (raw.trim() === '') {
@@ -57,6 +58,19 @@ export function parseJsonInput(raw: string): ParsedJsonState {
     const detail = err instanceof Error ? err.message : 'Unable to parse JSON.';
     return { status: 'invalid', error: `Syntax error: ${detail}` };
   }
+}
+
+function exceedsMaxDepth(value: unknown, depth = 0): boolean {
+  if (depth > MAX_JSON_DEPTH) return true;
+  if (Array.isArray(value)) {
+    return value.some((item) => exceedsMaxDepth(item, depth + 1));
+  }
+  if (isPlainObject(value)) {
+    return Object.keys(value).some((key) =>
+      exceedsMaxDepth(getSafeOwnValue(value, key), depth + 1),
+    );
+  }
+  return false;
 }
 
 export function sortKeysDeep(value: unknown, depth = 0): unknown {
@@ -236,7 +250,7 @@ function diffValues(
   return false;
 }
 
-function compareArrayPair(
+function compareArrayPairByIndex(
   baselineArr: unknown[],
   comparisonArr: unknown[],
   options: CompareOptions,
@@ -291,37 +305,126 @@ function summarizeCounts(records: ComparedRecord[]): CompareCounts {
   return counts;
 }
 
+export function extractTargetArrays(
+  baseline: unknown,
+  comparison: unknown,
+  arrayPath: string | null,
+): { baselineArr: unknown[]; comparisonArr: unknown[] } | null {
+  const targetA = arrayPath ? getValueAtPath(baseline, arrayPath) : baseline;
+  const targetB = arrayPath ? getValueAtPath(comparison, arrayPath) : comparison;
+  if (Array.isArray(targetA) && Array.isArray(targetB)) {
+    return { baselineArr: targetA, comparisonArr: targetB };
+  }
+  return null;
+}
+
+function buildSortedPayload(
+  rootValue: unknown,
+  sortedArr: unknown[] | null,
+  arrayPath: string | null,
+  ignoreKeyOrder: boolean,
+  canSortKeys: boolean,
+): unknown {
+  let result = rootValue;
+  if (sortedArr !== null) {
+    result = arrayPath ? setValueAtPath(rootValue, arrayPath, sortedArr) : sortedArr;
+  }
+  if (ignoreKeyOrder && canSortKeys) {
+    return sortKeysDeep(result);
+  }
+  return result;
+}
+
 export function compareJsonValues(
   baseline: unknown,
   comparison: unknown,
   options: CompareOptions,
 ): CompareResult {
+  const targetA = options.arrayPath ? getValueAtPath(baseline, options.arrayPath) : baseline;
+  const targetB = options.arrayPath ? getValueAtPath(comparison, options.arrayPath) : comparison;
+
   let records: ComparedRecord[];
   let depthExceeded = false;
+  let duplicateKeyCount = 0;
+  let missingKeyCount = 0;
+  let sortedArrA: unknown[] | null = null;
+  let sortedArrB: unknown[] | null = null;
 
-  if (Array.isArray(baseline) && Array.isArray(comparison)) {
-    const res = compareArrayPair(baseline, comparison, options);
-    records = res.records;
-    depthExceeded = res.depthExceeded;
+  if (Array.isArray(targetA) && Array.isArray(targetB)) {
+    sortedArrA = sortArrayByKey(targetA, options.sortField, options.sortDirection);
+    sortedArrB = sortArrayByKey(targetB, options.sortField, options.sortDirection);
+
+    if (options.sortField && options.matchByKey) {
+      const keyedRes = compareArraysByKey(
+        sortedArrA,
+        sortedArrB,
+        options.sortField,
+        options.sortDirection,
+        (a, b) => {
+          const fieldDiffs: FieldDiff[] = [];
+          const exceeded = diffValues(a, b, '', 1, options, fieldDiffs);
+          return { fieldDiffs, depthExceeded: exceeded };
+        },
+      );
+      records = keyedRes.records;
+      duplicateKeyCount = keyedRes.duplicateKeyCount;
+      missingKeyCount = keyedRes.missingKeyCount;
+      depthExceeded = keyedRes.depthExceeded;
+    } else {
+      const indexRes = compareArrayPairByIndex(sortedArrA, sortedArrB, options);
+      records = indexRes.records;
+      depthExceeded = indexRes.depthExceeded;
+      if (options.sortField) {
+        const keyCounts = countMissingKeyItems(sortedArrA, sortedArrB, options.sortField);
+        duplicateKeyCount = keyCounts.duplicateKeyCount;
+        missingKeyCount = keyCounts.missingKeyCount;
+      }
+    }
   } else {
     const fieldDiffs: FieldDiff[] = [];
-    depthExceeded = diffValues(baseline, comparison, '', 0, options, fieldDiffs);
+    depthExceeded = diffValues(targetA, targetB, '', 0, options, fieldDiffs);
     records = [
       {
         key: 'Root',
         status: fieldDiffs.length === 0 ? 'identical' : 'changed',
-        baseline,
-        comparison,
+        baseline: targetA,
+        comparison: targetB,
         fieldDiffs,
       },
     ];
   }
 
+  const canSortKeys =
+    !depthExceeded && !exceedsMaxDepth(baseline) && !exceedsMaxDepth(comparison);
+  const sortedBaseline = buildSortedPayload(
+    baseline,
+    sortedArrA,
+    options.arrayPath,
+    options.ignoreKeyOrder,
+    canSortKeys,
+  );
+  const sortedComparison = buildSortedPayload(
+    comparison,
+    sortedArrB,
+    options.arrayPath,
+    options.ignoreKeyOrder,
+    canSortKeys,
+  );
+
   const counts = summarizeCounts(records);
   const isIdentical =
     !depthExceeded && counts.changed === 0 && counts.added === 0 && counts.removed === 0;
 
-  return { isIdentical, counts, records, depthExceeded };
+  return {
+    isIdentical,
+    counts,
+    duplicateKeyCount,
+    missingKeyCount,
+    sortedBaseline,
+    sortedComparison,
+    records,
+    depthExceeded,
+  };
 }
 
 export function filterComparedRecords(

@@ -4,6 +4,8 @@ export type CompareRecordStatus = 'identical' | 'changed' | 'added' | 'removed';
 
 export type FieldDiffKind = 'added' | 'removed' | 'changed';
 
+export type SortDirection = 'asc' | 'desc';
+
 export interface FieldDiff {
   path: string;
   kind: FieldDiffKind;
@@ -14,6 +16,10 @@ export interface FieldDiff {
 export type CompareFilterMode = 'all' | 'changes' | 'identical';
 
 export interface CompareOptions {
+  arrayPath: string | null;
+  sortField: string;
+  sortDirection: SortDirection;
+  matchByKey: boolean;
   ignoreKeyOrder: boolean;
 }
 
@@ -23,6 +29,8 @@ export interface ComparedRecord {
   baseline: unknown;
   comparison: unknown;
   fieldDiffs: FieldDiff[];
+  duplicateWarning?: boolean;
+  missingKey?: boolean;
 }
 
 export interface CompareCounts {
@@ -35,6 +43,10 @@ export interface CompareCounts {
 export interface CompareResult {
   isIdentical: boolean;
   counts: CompareCounts;
+  duplicateKeyCount: number;
+  missingKeyCount: number;
+  sortedBaseline: unknown;
+  sortedComparison: unknown;
   records: ComparedRecord[];
   depthExceeded: boolean;
 }

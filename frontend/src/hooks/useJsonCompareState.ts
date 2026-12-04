@@ -5,9 +5,13 @@ import type {
   CompareResult,
   CompareTarget,
   ParsedJsonState,
+  SortDirection,
 } from '../types/jsonCompare';
 import {
   compareJsonValues,
+  discoverCompareKeys,
+  discoverWrapperArrayPaths,
+  extractTargetArrays,
   filterComparedRecords,
   formatJsonText,
   minifyJsonText,
@@ -25,10 +29,20 @@ export interface JsonCompareState {
   comparisonParsed: ParsedJsonState;
   baselineError: string | null;
   comparisonError: string | null;
+  arrayPaths: string[];
+  arrayPath: string | null;
+  compareKeys: string[];
+  sortField: string;
+  sortDirection: SortDirection;
+  matchByKey: boolean;
   ignoreKeyOrder: boolean;
   filterMode: CompareFilterMode;
   compareResult: CompareResult | null;
   filteredRecords: ComparedRecord[];
+  setArrayPath: (path: string | null) => void;
+  setSortField: (field: string) => void;
+  setSortDirection: (dir: SortDirection) => void;
+  setMatchByKey: (match: boolean) => void;
   setIgnoreKeyOrder: (ignore: boolean) => void;
   setFilterMode: (mode: CompareFilterMode) => void;
   updateText: (target: CompareTarget, text: string) => void;
@@ -36,6 +50,7 @@ export interface JsonCompareState {
   formatTarget: (target: CompareTarget) => void;
   minifyTarget: (target: CompareTarget) => void;
   sortKeysTarget: (target: CompareTarget) => void;
+  applySortToEditors: () => void;
   loadFileForTarget: (target: CompareTarget, file: File) => Promise<void>;
   swapTargets: () => void;
 }
@@ -61,20 +76,66 @@ export function useJsonCompareState(): JsonCompareState {
   const [comparisonFilename, setComparisonFilename] = useState<string | null>(null);
   const [baselineActionError, setBaselineActionError] = useState<string | null>(null);
   const [comparisonActionError, setComparisonActionError] = useState<string | null>(null);
+  const [arrayPath, setArrayPath] = useState<string | null>(null);
+  const [sortField, setSortField] = useState('');
+  const [sortDirection, setSortDirection] = useState<SortDirection>('asc');
+  const [matchByKey, setMatchByKey] = useState(true);
   const [ignoreKeyOrder, setIgnoreKeyOrder] = useState(true);
   const [filterMode, setFilterMode] = useState<CompareFilterMode>('all');
 
   const baselineParsed = useMemo(() => parseJsonInput(baselineText), [baselineText]);
   const comparisonParsed = useMemo(() => parseJsonInput(comparisonText), [comparisonText]);
 
+  const arrayPaths = useMemo(() => {
+    if (baselineParsed.status !== 'valid' || comparisonParsed.status !== 'valid') {
+      return [];
+    }
+    return discoverWrapperArrayPaths(baselineParsed.value, comparisonParsed.value);
+  }, [baselineParsed, comparisonParsed]);
+
+  const effectiveArrayPath = useMemo(() => {
+    if (!arrayPath || !arrayPaths.includes(arrayPath)) return null;
+    return arrayPath;
+  }, [arrayPath, arrayPaths]);
+
+  const compareKeys = useMemo(() => {
+    if (baselineParsed.status !== 'valid' || comparisonParsed.status !== 'valid') {
+      return [];
+    }
+    const arrays = extractTargetArrays(
+      baselineParsed.value,
+      comparisonParsed.value,
+      effectiveArrayPath,
+    );
+    if (!arrays) return [];
+    return discoverCompareKeys(arrays.baselineArr, arrays.comparisonArr);
+  }, [baselineParsed, comparisonParsed, effectiveArrayPath]);
+
+  const effectiveSortField = useMemo(() => {
+    if (!sortField || !compareKeys.includes(sortField)) return '';
+    return sortField;
+  }, [sortField, compareKeys]);
+
   const compareResult = useMemo(() => {
     if (baselineParsed.status !== 'valid' || comparisonParsed.status !== 'valid') {
       return null;
     }
     return compareJsonValues(baselineParsed.value, comparisonParsed.value, {
+      arrayPath: effectiveArrayPath,
+      sortField: effectiveSortField,
+      sortDirection,
+      matchByKey,
       ignoreKeyOrder,
     });
-  }, [baselineParsed, comparisonParsed, ignoreKeyOrder]);
+  }, [
+    baselineParsed,
+    comparisonParsed,
+    effectiveArrayPath,
+    effectiveSortField,
+    sortDirection,
+    matchByKey,
+    ignoreKeyOrder,
+  ]);
 
   const filteredRecords = useMemo(() => {
     if (!compareResult) return [];
@@ -121,6 +182,14 @@ export function useJsonCompareState(): JsonCompareState {
     }
   };
 
+  const applySortToEditors = () => {
+    if (!compareResult || compareResult.depthExceeded) return;
+    setBaselineActionError(null);
+    setComparisonActionError(null);
+    setBaselineText(JSON.stringify(compareResult.sortedBaseline, null, 2));
+    setComparisonText(JSON.stringify(compareResult.sortedComparison, null, 2));
+  };
+
   const loadFileForTarget = async (target: CompareTarget, file: File) => {
     const validationError = validateJsonFile(file);
     if (validationError) {
@@ -158,10 +227,20 @@ export function useJsonCompareState(): JsonCompareState {
     comparisonParsed,
     baselineError: getPaneError(baselineParsed, baselineActionError),
     comparisonError: getPaneError(comparisonParsed, comparisonActionError),
+    arrayPaths,
+    arrayPath: effectiveArrayPath,
+    compareKeys,
+    sortField: effectiveSortField,
+    sortDirection,
+    matchByKey,
     ignoreKeyOrder,
     filterMode,
     compareResult,
     filteredRecords,
+    setArrayPath,
+    setSortField,
+    setSortDirection,
+    setMatchByKey,
     setIgnoreKeyOrder,
     setFilterMode,
     updateText,
@@ -169,6 +248,7 @@ export function useJsonCompareState(): JsonCompareState {
     formatTarget: (target) => transformTarget(target, formatJsonText),
     minifyTarget: (target) => transformTarget(target, minifyJsonText),
     sortKeysTarget: (target) => transformTarget(target, sortJsonKeysText),
+    applySortToEditors,
     loadFileForTarget,
     swapTargets,
   };

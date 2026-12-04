@@ -12,8 +12,20 @@ export function JsonCompareStep({ compareState }: JsonCompareStepProps) {
   return (
     <main className="flex min-h-0 flex-1 flex-col overflow-y-auto p-4 gap-4">
       <JsonCompareToolbar
+        arrayPaths={compareState.arrayPaths}
+        arrayPath={compareState.arrayPath}
+        compareKeys={compareState.compareKeys}
+        sortField={compareState.sortField}
+        sortDirection={compareState.sortDirection}
+        matchByKey={compareState.matchByKey}
         ignoreKeyOrder={compareState.ignoreKeyOrder}
+        canApplySort={Boolean(compareState.compareResult && !compareState.compareResult.depthExceeded)}
+        onArrayPathChange={compareState.setArrayPath}
+        onSortFieldChange={compareState.setSortField}
+        onSortDirectionChange={compareState.setSortDirection}
+        onMatchByKeyChange={compareState.setMatchByKey}
         onToggleIgnoreKeyOrder={compareState.setIgnoreKeyOrder}
+        onApplySortToEditors={compareState.applySortToEditors}
         onSwap={compareState.swapTargets}
       />
 

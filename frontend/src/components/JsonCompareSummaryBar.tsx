@@ -19,7 +19,7 @@ export function JsonCompareSummaryBar({
   filterMode,
   onFilterModeChange,
 }: JsonCompareSummaryBarProps) {
-  const { counts, isIdentical, depthExceeded } = result;
+  const { counts, isIdentical, depthExceeded, duplicateKeyCount, missingKeyCount } = result;
   const totalDiffRecords = counts.changed + counts.added + counts.removed;
 
   return (
@@ -116,6 +116,38 @@ export function JsonCompareSummaryBar({
           >
             {counts.removed} Removed
           </span>
+
+          {duplicateKeyCount > 0 && (
+            <span
+              className="ms-mono inline-flex items-center gap-1 rounded border px-2 py-0.5 text-xs font-medium"
+              style={{
+                backgroundColor: 'var(--ms-warning-soft)',
+                borderColor: 'var(--ms-warning)',
+                color: 'var(--ms-warning)',
+              }}
+            >
+              <AlertTriangle className="h-3 w-3 shrink-0" aria-hidden="true" />
+              <span>
+                {duplicateKeyCount} duplicate {duplicateKeyCount === 1 ? 'key' : 'keys'}
+              </span>
+            </span>
+          )}
+
+          {missingKeyCount > 0 && (
+            <span
+              className="ms-mono inline-flex items-center gap-1 rounded border px-2 py-0.5 text-xs font-medium"
+              style={{
+                backgroundColor: 'var(--ms-warning-soft)',
+                borderColor: 'var(--ms-warning)',
+                color: 'var(--ms-warning)',
+              }}
+            >
+              <AlertTriangle className="h-3 w-3 shrink-0" aria-hidden="true" />
+              <span>
+                {missingKeyCount} missing {missingKeyCount === 1 ? 'key' : 'keys'}
+              </span>
+            </span>
+          )}
         </div>
 
         <div
