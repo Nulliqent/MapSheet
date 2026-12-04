@@ -19,3 +19,8 @@ Default five-role vocabulary (`needs-triage`, `needs-info`, `ready-for-agent`, `
 ### Domain docs
 
 Single-context layout (`GLOSSARY.md` and `docs/adr/` at the repo root). See `docs/agents/domain.md`.
+
+### Team roles
+
+Four-member subagent workflow (Junior Engineer, Senior Engineer, Senior Cyber, Senior Code-Smell Reviewer) with mandatory review-fail-to-developer loop. See `docs/agents/team.md`.
+
