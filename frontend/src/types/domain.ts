@@ -22,6 +22,8 @@ export interface TargetSchemaWrite {
 
 export type WorkspaceStep = 1 | 2 | 3 | 4;
 
+export type WorkspaceTool = 'excel-to-json' | 'json-compare';
+
 export type ThemeMode = 'light' | 'dark';
 
 export interface SheetSummary {
@@ -222,6 +224,17 @@ export interface ProfileMatchResult {
 export type PreviewViewMode = 'all' | 'errors' | 'ignored';
 
 export type ExportMode = 'skip_invalid' | 'fallback';
+
+export type ExportAction = 'download' | 'copy' | 'compare';
+
+export type SendToCompareTarget = 'auto' | 'baseline' | 'comparison';
+
+export interface Step4PreviewSettings {
+  page: number;
+  viewMode: PreviewViewMode;
+  exportMode: ExportMode;
+  pretty: boolean;
+}
 
 export interface TransformExportRequest {
   schema_id?: string;

@@ -1,6 +1,11 @@
 import { Plus, X } from 'lucide-react';
 import type { FieldMappingRule } from '../types/domain';
-import { buildKeyedColumnSlots } from '../utils/mappingHelpers';
+import {
+  appendSlotColumn,
+  buildKeyedColumnSlots,
+  removeSlotColumn,
+  updateSlotColumn,
+} from '../utils/mappingHelpers';
 
 interface SourceColumnSlotsProps {
   fieldPath: string;
@@ -19,28 +24,15 @@ export function SourceColumnSlots({
   const keyedSlots = buildKeyedColumnSlots(fieldPath, colSlots);
 
   const handleSelectColumn = (slotIndex: number, value: string) => {
-    onUpdateRule(fieldPath, (prev) => {
-      const nextCols = prev.source_columns.length > 0 ? [...prev.source_columns] : [''];
-      nextCols[slotIndex] = value;
-      if (nextCols.length === 1 && nextCols[0] === '') {
-        return { ...prev, source_columns: [] };
-      }
-      return { ...prev, source_columns: nextCols };
-    });
+    onUpdateRule(fieldPath, (prev) => updateSlotColumn(prev, slotIndex, value));
   };
 
   const handleRemoveColumn = (slotIndex: number) => {
-    onUpdateRule(fieldPath, (prev) => ({
-      ...prev,
-      source_columns: prev.source_columns.filter((_, i) => i !== slotIndex),
-    }));
+    onUpdateRule(fieldPath, (prev) => removeSlotColumn(prev, slotIndex));
   };
 
   const handleAddColumn = () => {
-    onUpdateRule(fieldPath, (prev) => {
-      const base = prev.source_columns.length > 0 ? prev.source_columns : [''];
-      return { ...prev, source_columns: [...base, ''] };
-    });
+    onUpdateRule(fieldPath, appendSlotColumn);
   };
 
   return (

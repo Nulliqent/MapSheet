@@ -379,4 +379,57 @@ describe('Step 3: Interactive JSON-Tree Mapper & View Toggle', () => {
     expect(within(select).getByRole('option', { name: 'Legacy_SKU (missing)' })).toBeInTheDocument();
     expect(screen.getByTestId('json-tree-missing-col-product.sku')).toHaveTextContent('missing');
   });
+
+  it('guards fieldErrorSummary lookups in JsonTreeMapper and FieldMappingTable against prototype-chain and unsafe own keys', async () => {
+    const { FieldMappingTable } = await import('../components/FieldMappingTable');
+    const { createDefaultRule } = await import('../utils/mappingHelpers');
+
+    const fields = [
+      { path: 'toString', type: 'string' as const, required: false, default: null },
+      { path: 'valueOf', type: 'string' as const, required: false, default: null },
+      { path: 'constructor', type: 'string' as const, required: false, default: null },
+      { path: '__proto__', type: 'string' as const, required: false, default: null },
+      { path: 'prototype', type: 'string' as const, required: false, default: null },
+    ];
+
+    // 1. Empty fieldErrorSummary must NOT match Object.prototype.toString / valueOf / constructor
+    const { unmount } = render(
+      <JsonTreeMapper
+        fields={fields}
+        sourceHeaders={['ColA']}
+        getRuleForField={(f) => createDefaultRule(f.path)}
+        onUpdateRule={vi.fn()}
+        sampleRecord={{}}
+        fieldErrorSummary={{}}
+        loadingPreview={false}
+        hasPreview={true}
+      />,
+    );
+    expect(screen.queryByTestId(/error-pill-/)).not.toBeInTheDocument();
+    unmount();
+
+    // 2. Crafted JSON with own __proto__/constructor/prototype keys is blocked while legitimate own 'toString' error renders
+    const craftedSummary = JSON.parse(
+      '{"__proto__":{"count":1,"sample_raw_value":"bad","sample_message":"err"},"constructor":{"count":1,"sample_raw_value":"bad","sample_message":"err"},"prototype":{"count":1,"sample_raw_value":"bad","sample_message":"err"},"toString":{"count":2,"sample_raw_value":"oops","sample_message":"Bad value"}}',
+    );
+
+    render(
+      <FieldMappingTable
+        fields={fields}
+        sourceHeaders={['ColA']}
+        getRuleForField={(f) => createDefaultRule(f.path)}
+        onUpdateRule={vi.fn()}
+        sampleRecord={{}}
+        fieldErrorSummary={craftedSummary}
+        loadingPreview={false}
+        hasPreview={true}
+      />,
+    );
+
+    expect(screen.queryByTestId('error-pill-__proto__')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('error-pill-constructor')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('error-pill-prototype')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('error-pill-valueOf')).not.toBeInTheDocument();
+    expect(screen.getByTestId('error-pill-toString')).toHaveTextContent(/ERR:\s*"oops"\s*\(2 rows\)/i);
+  });
 });

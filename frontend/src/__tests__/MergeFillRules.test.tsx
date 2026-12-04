@@ -369,4 +369,189 @@ describe('Merge Fill Rules confirmation workflow, overrides & Step 2 gating (#13
     // Live Row 1 sample preview displays the merged/filled region value
     expect(await screen.findByText('EMEA')).toBeInTheDocument();
   });
+
+  it('guards resolveMergeAction and MergeConfirmationBanner against prototype-chain lookups and dangerous override keys', async () => {
+    const { resolveMergeAction, sanitizeMergeOverrides } = await import('../utils/tableCleanup');
+    const { MergeConfirmationBanner } = await import('../components/MergeConfirmationBanner');
+
+    const rulesWithEmptyOverrides = {
+      default_vertical: 'fill' as const,
+      default_horizontal: 'ignore_row' as const,
+      column_overrides: {},
+      region_overrides: {},
+    };
+
+    // Prototype-chain keys like toString / valueOf / constructor / __proto__ / prototype must NOT hit Object.prototype
+    expect(
+      resolveMergeAction(
+        {
+          id: 'toString',
+          min_row: 2,
+          max_row: 3,
+          min_col: 1,
+          max_col: 1,
+          direction: 'vertical',
+          anchor_value: 'X',
+          column_header: 'valueOf',
+        },
+        rulesWithEmptyOverrides,
+      ),
+    ).toBe('fill');
+
+    // Even if parsed JSON creates own __proto__/constructor/prototype keys, they must be ignored
+    const craftedRules = {
+      default_vertical: 'keep_blank' as const,
+      default_horizontal: 'ignore_row' as const,
+      column_overrides: JSON.parse('{"__proto__":"fill","constructor":"fill","prototype":"fill","SafeCol":"fill"}'),
+      region_overrides: JSON.parse('{"__proto__":"fill","constructor":"fill","prototype":"fill","A2:A3":"fill"}'),
+    };
+
+    expect(
+      resolveMergeAction(
+        {
+          id: '__proto__',
+          min_row: 2,
+          max_row: 3,
+          min_col: 1,
+          max_col: 1,
+          direction: 'vertical',
+          anchor_value: 'X',
+          column_header: 'constructor',
+        },
+        craftedRules,
+      ),
+    ).toBe('keep_blank');
+
+    expect(
+      resolveMergeAction(
+        {
+          id: 'prototype',
+          min_row: 2,
+          max_row: 3,
+          min_col: 1,
+          max_col: 1,
+          direction: 'vertical',
+          anchor_value: 'X',
+          column_header: 'prototype',
+        },
+        craftedRules,
+      ),
+    ).toBe('keep_blank');
+
+    expect(
+      resolveMergeAction(
+        {
+          id: 'A2:A3',
+          min_row: 2,
+          max_row: 3,
+          min_col: 1,
+          max_col: 1,
+          direction: 'vertical',
+          anchor_value: 'X',
+          column_header: 'SafeCol',
+        },
+        craftedRules,
+      ),
+    ).toBe('fill');
+
+    const sanitized = sanitizeMergeOverrides(craftedRules.column_overrides);
+    expect(Object.keys(sanitized)).toEqual(['SafeCol']);
+    expect(({} as Record<string, unknown>).polluted).toBeUndefined();
+
+    // MergeConfirmationBanner safely renders regions with prototype/dangerous keys without throwing or emitting dangerous overrides
+    const onChange = vi.fn();
+    const user = userEvent.setup();
+    render(
+      <MergeConfirmationBanner
+        mergedRegions={[
+          {
+            id: 'constructor',
+            min_row: 2,
+            max_row: 3,
+            min_col: 1,
+            max_col: 1,
+            direction: 'vertical',
+            anchor_value: 'Val',
+            column_header: '__proto__',
+          },
+          {
+            id: 'toString',
+            min_row: 4,
+            max_row: 5,
+            min_col: 2,
+            max_col: 2,
+            direction: 'vertical',
+            anchor_value: 'Val2',
+            column_header: 'toString',
+          },
+        ]}
+        mergeRules={rulesWithEmptyOverrides}
+        onChange={onChange}
+      />,
+    );
+
+    await user.click(screen.getByRole('button', { name: /overrides/i }));
+    expect(screen.queryByLabelText(/merge fill rule for column __proto__/i)).not.toBeInTheDocument();
+    const toStringColSelect = screen.getByLabelText(/merge fill rule for column tostring/i) as HTMLSelectElement;
+    expect(toStringColSelect.value).toBe('inherit');
+    const constructorRegionSelect = screen.getByLabelText(/override merge region constructor/i) as HTMLSelectElement;
+    expect(constructorRegionSelect.value).toBe('inherit');
+    expect(constructorRegionSelect).toBeDisabled();
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it('validates actions at runtime in updateMergeOverrides, extracts safe headers via getMergedColumnHeaders, and memoizes Step 2 cleanup hooks', async () => {
+    const { getMergedColumnHeaders, updateMergeOverrides } = await import('../utils/tableCleanup');
+    const typeSafeAction = 'invalid_action' as unknown as 'fill';
+    const nextOverrides = updateMergeOverrides({ Region: 'fill' }, 'Category', typeSafeAction);
+    expect(nextOverrides).toEqual({ Region: 'fill' });
+
+    const headers = getMergedColumnHeaders([
+      REGION_A2_A3,
+      REGION_A4_A5,
+      REGION_B2_B3,
+      { ...REGION_A2_A3, id: 'C2:C3', column_header: '__proto__' },
+      { ...REGION_A2_A3, id: 'D2:D3', column_header: '' },
+    ]);
+    expect(headers).toEqual(['Region', 'Category']);
+
+    const { renderHook } = await import('@testing-library/react');
+    const { useTableCleanupRules } = await import('../hooks/useTableCleanupRules');
+    const { useStep2ProfileAutoMatch } = await import('../hooks/useStep2ProfileAutoMatch');
+
+    const noopUpdateTable = vi.fn();
+    const noopHeaderChange = vi.fn();
+    const noopMergeChange = vi.fn();
+    const emptyRegions: MergedRegion[] = [];
+
+    const cleanupHook = renderHook(() =>
+      useTableCleanupRules({
+        focusedTableId: null,
+        focusedTable: null,
+        preview: null,
+        mergedRegions: emptyRegions,
+        maxColumns: 0,
+        updateFocusedTable: noopUpdateTable,
+        onHeaderRowChange: noopHeaderChange,
+      }),
+    );
+    const firstCleanupRef = cleanupHook.result.current;
+    cleanupHook.rerender();
+    expect(cleanupHook.result.current).toBe(firstCleanupRef);
+
+    const autoMatchHook = renderHook(() =>
+      useStep2ProfileAutoMatch({
+        selectedSchemaId: null,
+        focusedTableId: null,
+        isFocusedTableSelected: false,
+        previewHeaders: null,
+        updateFocusedTable: noopUpdateTable,
+        onMergeRulesChange: noopMergeChange,
+      }),
+    );
+    const firstAutoMatchRef = autoMatchHook.result.current;
+    autoMatchHook.rerender();
+    expect(autoMatchHook.result.current).toBe(firstAutoMatchRef);
+  });
 });
+

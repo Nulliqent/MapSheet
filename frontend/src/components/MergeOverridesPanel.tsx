@@ -1,6 +1,7 @@
 import { Ban } from 'lucide-react';
 import type { MergeAction, MergedRegion, MergeFillRules } from '../types/domain';
-import { resolveMergeAction } from '../utils/tableCleanup';
+import { isUnsafePathSegment } from '../utils/jsonCompareSort';
+import { getSafeOverrideAction, resolveMergeAction } from '../utils/tableCleanup';
 
 export type MergeOverrideValue = 'fill' | 'keep_blank' | 'ignore_row' | 'inherit';
 
@@ -64,7 +65,7 @@ export function MergeOverridesPanel({
         ) : (
           <ul className="space-y-1.5">
             {mergedColumns.map((col) => {
-              const current = mergeRules.column_overrides[col] ?? 'inherit';
+              const current = getSafeOverrideAction(mergeRules.column_overrides, col) ?? 'inherit';
               return (
                 <li
                   key={col}
@@ -110,7 +111,8 @@ export function MergeOverridesPanel({
         <ul className="max-h-40 space-y-1.5 overflow-y-auto pr-1">
           {mergedRegions.map((region) => {
             const effective = resolveMergeAction(region, mergeRules);
-            const explicit = mergeRules.region_overrides[region.id] ?? 'inherit';
+            const explicit = getSafeOverrideAction(mergeRules.region_overrides, region.id) ?? 'inherit';
+            const isUnsafeRegion = isUnsafePathSegment(region.id);
             const anchorText =
               region.anchor_value !== null && region.anchor_value !== undefined
                 ? `"${String(region.anchor_value)}"`
@@ -154,6 +156,7 @@ export function MergeOverridesPanel({
                   <select
                     aria-label={`Override merge region ${region.id}`}
                     value={explicit}
+                    disabled={isUnsafeRegion}
                     onChange={(e) =>
                       onSetRegionOverride(region.id, e.target.value as MergeOverrideValue)
                     }

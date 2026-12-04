@@ -155,4 +155,49 @@ describe('Wrangler 4-Step Shell & Target Schema Builder', () => {
     expect(await screen.findByDisplayValue('Imported Orders')).toBeInTheDocument();
     expect(screen.getByDisplayValue('order.total')).toBeInTheDocument();
   });
+
+  it('validates .json extension, 20 MB size limit before reading, and unsafe field paths on Target Schema import', async () => {
+    const existing: TargetSchema = {
+      id: 'schema-existing',
+      name: 'Safe Schema',
+      fields: [{ path: 'item.code', type: 'string', required: true, default: null }],
+      created_at: '2026-12-02T00:00:00Z',
+      updated_at: '2026-12-02T00:00:00Z',
+    };
+    mockedApi.listSchemas.mockResolvedValueOnce([existing]);
+
+    const user = userEvent.setup({ applyAccept: false });
+    render(<App />);
+    await screen.findByDisplayValue('Safe Schema');
+
+    const fileInput = screen.getByLabelText(/import target schema json/i);
+    const readAsTextSpy = vi.spyOn(FileReader.prototype, 'readAsText');
+
+    // 1. Non-.json file is rejected before FileReader reads it
+    const badExtFile = new File(['{"name":"bad","fields":[{"path":"a"}]}'], 'schema.txt', {
+      type: 'text/plain',
+    });
+    await user.upload(fileInput, badExtFile);
+    expect(await screen.findByRole('alert')).toHaveTextContent(/upload a \.json file/i);
+    expect(readAsTextSpy).not.toHaveBeenCalled();
+
+    // 2. Oversized .json file (> 20 MB) is rejected before FileReader reads it
+    const oversizedFile = new File(['{}'], 'huge.schema.json', { type: 'application/json' });
+    Object.defineProperty(oversizedFile, 'size', { value: 21 * 1024 * 1024 });
+    await user.upload(fileInput, oversizedFile);
+    expect(await screen.findByRole('alert')).toHaveTextContent(/20 MB/i);
+    expect(readAsTextSpy).not.toHaveBeenCalled();
+
+    // 3. Unsafe prototype path segments in imported schema JSON are rejected
+    const unsafeFile = new File(
+      [JSON.stringify({ name: 'Bad', fields: [{ path: 'order.__proto__.id', type: 'string' }] })],
+      'unsafe.schema.json',
+      { type: 'application/json' },
+    );
+    await user.upload(fileInput, unsafeFile);
+    expect(await screen.findByRole('alert')).toHaveTextContent(/unsafe field path/i);
+    expect(screen.getByDisplayValue('Safe Schema')).toBeInTheDocument();
+
+    readAsTextSpy.mockRestore();
+  });
 });

@@ -35,3 +35,20 @@ _Avoid_: Unmerge setting, merge propagation, fill-down toggle
 **Output Record**:
 A single JSON object produced by applying a **Mapping Profile** to one non-ignored row of a **Source Table**; the final export is a JSON array of **Output Records** combined across all selected **Source Tables**.
 _Avoid_: Row, item, result object
+
+**JSON Compare**:
+The client-side comparison tool inside Wrangler that sorts and diffs two JSON payloads (**Baseline JSON** and **Comparison JSON**), accessible alongside the Excel-to-JSON workflow via the shared top-shell tool switcher.
+_Avoid_: JSON Studio, Diff Viewer, JSON Tool
+
+**Baseline JSON**:
+The left-hand (A) JSON input in **JSON Compare** representing the reference or prior snapshot against which differences are evaluated.
+_Avoid_: Left JSON, Original, Old file
+
+**Comparison JSON**:
+The right-hand (B) JSON input in **JSON Compare** representing the candidate or updated snapshot compared against the **Baseline JSON**.
+_Avoid_: Right JSON, Target JSON, New file
+
+**Compare Key**:
+The user-selected dot-path field (e.g., `order.id`) used in **JSON Compare** to sort both JSON arrays and align matching records across **Baseline JSON** and **Comparison JSON**.
+_Avoid_: Sort column, Join field, Primary key
+

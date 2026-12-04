@@ -1,10 +1,18 @@
 import type {
+  FieldErrorSummary,
   FieldMappingRule,
   FieldType,
   MappingProfile,
   ProfileMatchResult,
   SelectedSourceTable,
 } from '../types/domain';
+import {
+  getSafeOwnValue,
+  getValueAtPath,
+  hasOwnKey,
+  isPlainObject,
+  isUnsafePathSegment,
+} from './jsonCompareSort';
 
 export function createDefaultRule(targetPath: string): FieldMappingRule {
   return {
@@ -21,16 +29,7 @@ export function createDefaultRule(targetPath: string): FieldMappingRule {
 }
 
 export function getNestedValue(record: Record<string, unknown> | undefined, path: string): unknown {
-  if (!record) return undefined;
-  const segments = path.split('.');
-  let cursor: unknown = record;
-  for (const seg of segments) {
-    if (cursor === null || cursor === undefined || typeof cursor !== 'object') {
-      return undefined;
-    }
-    cursor = (cursor as Record<string, unknown>)[seg];
-  }
-  return cursor;
+  return getValueAtPath(record, path);
 }
 
 export function formatSampleValue(value: unknown): { text: string; isNull: boolean } {
@@ -41,7 +40,11 @@ export function formatSampleValue(value: unknown): { text: string; isNull: boole
     return { text: value ? 'true' : 'false', isNull: false };
   }
   if (typeof value === 'object') {
-    return { text: JSON.stringify(value), isNull: false };
+    try {
+      return { text: JSON.stringify(value) ?? '[unserializable]', isNull: false };
+    } catch {
+      return { text: '[unserializable]', isNull: false };
+    }
   }
   return { text: String(value), isNull: false };
 }
@@ -111,4 +114,47 @@ export function buildKeyedColumnSlots(fieldPath: string, colSlots: string[]): Ke
       slotIndex,
     };
   });
+}
+
+function isFieldErrorSummary(value: unknown): value is FieldErrorSummary {
+  return (
+    isPlainObject(value) &&
+    typeof value.count === 'number' &&
+    typeof value.sample_message === 'string'
+  );
+}
+
+export function getSafeFieldError(
+  fieldErrorSummary: Record<string, FieldErrorSummary> | undefined,
+  path: string,
+): FieldErrorSummary | undefined {
+  if (!fieldErrorSummary || !isPlainObject(fieldErrorSummary) || !path) {
+    return undefined;
+  }
+  if (path.split('.').some((seg) => isUnsafePathSegment(seg))) {
+    return undefined;
+  }
+  if (!hasOwnKey(fieldErrorSummary, path)) {
+    return undefined;
+  }
+  const value = getSafeOwnValue(fieldErrorSummary, path);
+  return isFieldErrorSummary(value) ? value : undefined;
+}
+
+export function updateSlotColumn(rule: FieldMappingRule, slotIndex: number, value: string): FieldMappingRule {
+  const nextCols = rule.source_columns.length > 0 ? [...rule.source_columns] : [''];
+  nextCols[slotIndex] = value;
+  if (nextCols.length === 1 && nextCols[0] === '') {
+    return { ...rule, source_columns: [] };
+  }
+  return { ...rule, source_columns: nextCols };
+}
+
+export function removeSlotColumn(rule: FieldMappingRule, slotIndex: number): FieldMappingRule {
+  return { ...rule, source_columns: rule.source_columns.filter((_, i) => i !== slotIndex) };
+}
+
+export function appendSlotColumn(rule: FieldMappingRule): FieldMappingRule {
+  const base = rule.source_columns.length > 0 ? rule.source_columns : [''];
+  return { ...rule, source_columns: [...base, ''] };
 }

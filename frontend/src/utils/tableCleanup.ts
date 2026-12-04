@@ -6,7 +6,15 @@ import type {
   MergeFillRules,
   RawPreviewRow,
   RowIgnoreRules,
+  SelectedSourceTable,
 } from '../types/domain';
+import {
+  getSafeOwnValue,
+  hasOwnKey,
+  isPlainObject,
+  isUnsafePathSegment,
+  setSafeOwnProperty,
+} from './jsonCompareSort';
 
 export function createDefaultMergeRules(): MergeFillRules {
   return {
@@ -79,17 +87,89 @@ export function parseRowRanges(spec: string | undefined): Set<number> {
   return result;
 }
 
+export type MergeOverrideAction = 'fill' | 'keep_blank' | 'ignore_row';
+const VALID_MERGE_OVERRIDE_ACTIONS = new Set<string>(['fill', 'keep_blank', 'ignore_row']);
+
+export function getSafeOverrideAction(
+  overrides: Record<string, MergeOverrideAction> | undefined,
+  key: string | null | undefined,
+): MergeOverrideAction | undefined {
+  if (!overrides || !isPlainObject(overrides) || !key || isUnsafePathSegment(key)) {
+    return undefined;
+  }
+  if (!hasOwnKey(overrides, key)) {
+    return undefined;
+  }
+  const value = getSafeOwnValue(overrides, key);
+  if (typeof value === 'string' && VALID_MERGE_OVERRIDE_ACTIONS.has(value)) {
+    return value as MergeOverrideAction;
+  }
+  return undefined;
+}
+
+export function sanitizeMergeOverrides(
+  overrides: Record<string, MergeOverrideAction> | undefined,
+): Record<string, MergeOverrideAction> {
+  const clean: Record<string, MergeOverrideAction> = {};
+  if (!overrides || !isPlainObject(overrides)) {
+    return clean;
+  }
+  for (const key of Object.keys(overrides)) {
+    if (isUnsafePathSegment(key)) continue;
+    const action = getSafeOwnValue(overrides, key);
+    if (typeof action === 'string' && VALID_MERGE_OVERRIDE_ACTIONS.has(action)) {
+      setSafeOwnProperty(clean, key, action);
+    }
+  }
+  return clean;
+}
+
+export function updateMergeOverrides(
+  overrides: Record<string, MergeOverrideAction> | undefined,
+  key: string,
+  action: MergeOverrideAction | 'inherit',
+): Record<string, MergeOverrideAction> {
+  const next = sanitizeMergeOverrides(overrides);
+  if (!key || isUnsafePathSegment(key)) {
+    return next;
+  }
+  if (action === 'inherit') {
+    const withoutKey: Record<string, MergeOverrideAction> = {};
+    for (const existingKey of Object.keys(next)) {
+      if (existingKey !== key) {
+        setSafeOwnProperty(withoutKey, existingKey, getSafeOwnValue(next, existingKey));
+      }
+    }
+    return withoutKey;
+  }
+  if (typeof action !== 'string' || !VALID_MERGE_OVERRIDE_ACTIONS.has(action)) {
+    return next;
+  }
+  setSafeOwnProperty(next, key, action);
+  return next;
+}
+
+export function getMergedColumnHeaders(mergedRegions: MergedRegion[]): string[] {
+  return Array.from(
+    new Set(
+      mergedRegions
+        .map((r) => r.column_header)
+        .filter(
+          (h): h is string => typeof h === 'string' && h.length > 0 && !isUnsafePathSegment(h),
+        ),
+    ),
+  );
+}
+
 export function resolveMergeAction(
   region: MergedRegion,
   rules: MergeFillRules | undefined,
 ): MergeAction {
   if (!rules) return 'unconfirmed';
-  if (rules.region_overrides && region.id in rules.region_overrides) {
-    return rules.region_overrides[region.id];
-  }
-  if (region.column_header && rules.column_overrides && region.column_header in rules.column_overrides) {
-    return rules.column_overrides[region.column_header];
-  }
+  const regionOverride = getSafeOverrideAction(rules.region_overrides, region.id);
+  if (regionOverride) return regionOverride;
+  const columnOverride = getSafeOverrideAction(rules.column_overrides, region.column_header);
+  if (columnOverride) return columnOverride;
   if (region.direction === 'horizontal') {
     return rules.default_horizontal ?? 'unconfirmed';
   }
@@ -271,7 +351,7 @@ interface RowEvaluationContext {
 function makeEvaluatedRow(
   rowNumber: number,
   cells: EvaluatedCellMeta[],
-  overrides: Partial<EvaluatedRow> = {},
+  overrides: Partial<EvaluatedRow> | null = null,
 ): EvaluatedRow {
   return {
     row_number: rowNumber,
@@ -282,8 +362,56 @@ function makeEvaluatedRow(
     matched_rule: null,
     is_manual_range: false,
     is_manual_explicit: false,
-    ...overrides,
+    ...(overrides ?? {}),
   };
+}
+
+function resolveDataRowIgnoreOverrides(
+  rowNumber: number,
+  cells: EvaluatedCellMeta[],
+  horizontalIgnoreRegion: MergedRegion | null,
+  ctx: RowEvaluationContext,
+): Partial<EvaluatedRow> | null {
+  const isExplicit = ctx.explicitManual.has(rowNumber);
+  const isRange = ctx.rangeManual.has(rowNumber);
+
+  if (isBlankCells(cells.map((c) => c.value))) {
+    return {
+      ignored: true,
+      reason_type: 'blank',
+      reason_label: 'Blank row',
+      is_manual_range: isRange,
+      is_manual_explicit: isExplicit,
+    };
+  }
+  if (horizontalIgnoreRegion) {
+    return {
+      ignored: true,
+      reason_type: 'horizontal_merge',
+      reason_label: `Merged banner (${horizontalIgnoreRegion.id})`,
+      is_manual_range: isRange,
+      is_manual_explicit: isExplicit,
+    };
+  }
+  if (isExplicit || isRange) {
+    return {
+      ignored: true,
+      reason_type: 'manual',
+      reason_label: 'Manual',
+      is_manual_range: isRange,
+      is_manual_explicit: isExplicit,
+    };
+  }
+  const matched = findMatchingColumnRule(cells, ctx.headers, ctx.columnRules);
+  if (matched) {
+    return {
+      ignored: true,
+      reason_type: 'column_rule',
+      reason_label: matched.label,
+      matched_rule: matched.rule,
+    };
+  }
+  return null;
 }
 
 export function evaluateSingleRow(row: RawPreviewRow, ctx: RowEvaluationContext): EvaluatedRow {
@@ -295,54 +423,10 @@ export function evaluateSingleRow(row: RawPreviewRow, ctx: RowEvaluationContext)
     ctx.mergedRegions,
     ctx.mergeRules,
   );
-  if (!isDataRow) {
-    return makeEvaluatedRow(row.row_number, cells);
-  }
-
-  const isExplicit = ctx.explicitManual.has(row.row_number);
-  const isRange = ctx.rangeManual.has(row.row_number);
-
-  if (isBlankCells(cells.map((c) => c.value))) {
-    return makeEvaluatedRow(row.row_number, cells, {
-      ignored: true,
-      reason_type: 'blank',
-      reason_label: 'Blank row',
-      is_manual_range: isRange,
-      is_manual_explicit: isExplicit,
-    });
-  }
-
-  if (horizontalIgnoreRegion) {
-    return makeEvaluatedRow(row.row_number, cells, {
-      ignored: true,
-      reason_type: 'horizontal_merge',
-      reason_label: `Merged banner (${horizontalIgnoreRegion.id})`,
-      is_manual_range: isRange,
-      is_manual_explicit: isExplicit,
-    });
-  }
-
-  if (isExplicit || isRange) {
-    return makeEvaluatedRow(row.row_number, cells, {
-      ignored: true,
-      reason_type: 'manual',
-      reason_label: 'Manual',
-      is_manual_range: isRange,
-      is_manual_explicit: isExplicit,
-    });
-  }
-
-  const matched = findMatchingColumnRule(cells, ctx.headers, ctx.columnRules);
-  if (matched) {
-    return makeEvaluatedRow(row.row_number, cells, {
-      ignored: true,
-      reason_type: 'column_rule',
-      reason_label: matched.label,
-      matched_rule: matched.rule,
-    });
-  }
-
-  return makeEvaluatedRow(row.row_number, cells);
+  const overrides = isDataRow
+    ? resolveDataRowIgnoreOverrides(row.row_number, cells, horizontalIgnoreRegion, ctx)
+    : null;
+  return makeEvaluatedRow(row.row_number, cells, overrides);
 }
 
 export function evaluatePreviewRows(input: EvaluatePreviewRowsInput): EvaluatedRow[] {
@@ -366,14 +450,23 @@ export interface PopoverRuleInfo {
   displayValue: string;
 }
 
-export function computePopoverRuleInfo(
-  columnHeader: string,
-  colIdx: number,
-  rawValue: unknown,
-  headerRow: number,
-  evaluatedRows: EvaluatedRow[],
-  activeColumnRules: ColumnGarbageRule[],
-): PopoverRuleInfo {
+export interface ComputePopoverRuleInfoInput {
+  columnHeader: string;
+  colIdx: number;
+  rawValue: unknown;
+  headerRow: number;
+  evaluatedRows: EvaluatedRow[];
+  activeColumnRules: ColumnGarbageRule[];
+}
+
+export function computePopoverRuleInfo({
+  columnHeader,
+  colIdx,
+  rawValue,
+  headerRow,
+  evaluatedRows,
+  activeColumnRules,
+}: ComputePopoverRuleInfoInput): PopoverRuleInfo {
   const cellInfo = normalizeCellText(rawValue);
   const candidateRule: ColumnGarbageRule = {
     column: columnHeader,
@@ -399,3 +492,140 @@ export function computePopoverRuleInfo(
     displayValue: cellInfo.isEmpty ? '(empty)' : `"${cellInfo.display}"`,
   };
 }
+
+export function removeManualRowFromTables(
+  tables: SelectedSourceTable[],
+  tableId: string,
+  rowNumber: number,
+): SelectedSourceTable[] {
+  return tables.map((table) => {
+    if (table.id !== tableId) return table;
+    const rules = table.ignore_rules ?? createDefaultIgnoreRules();
+    return {
+      ...table,
+      ignore_rules: {
+        ...rules,
+        manual_rows: rules.manual_rows.filter((r) => r !== rowNumber),
+      },
+    };
+  });
+}
+
+export function removeColumnRuleFromTables(
+  tables: SelectedSourceTable[],
+  tableId: string,
+  ruleColumn: string,
+  ruleValue: string | null | undefined,
+): SelectedSourceTable[] {
+  const targetVal = (ruleValue ?? '').trim().toLowerCase();
+  return tables.map((table) => {
+    if (table.id !== tableId) return table;
+    const rules = table.ignore_rules ?? createDefaultIgnoreRules();
+    return {
+      ...table,
+      ignore_rules: {
+        ...rules,
+        column_rules: rules.column_rules.filter((rule) => {
+          if (rule.column !== ruleColumn) return true;
+          const isRuleEmpty = rule.match_empty || rule.value.trim() === '';
+          return targetVal === ''
+            ? !isRuleEmpty
+            : rule.value.trim().toLowerCase() !== targetVal;
+        }),
+      },
+    };
+  });
+}
+
+export function toggleManualRowInRules(
+  rules: RowIgnoreRules | undefined,
+  rowNumber: number,
+): RowIgnoreRules {
+  const base = rules ?? createDefaultIgnoreRules();
+  const exists = base.manual_rows.includes(rowNumber);
+  const nextManual = exists
+    ? base.manual_rows.filter((r) => r !== rowNumber)
+    : [...base.manual_rows, rowNumber].sort((a, b) => a - b);
+  return { ...base, manual_rows: nextManual };
+}
+
+export function toggleColumnRuleInRules(
+  rules: RowIgnoreRules | undefined,
+  rule: ColumnGarbageRule,
+): RowIgnoreRules {
+  const base = rules ?? createDefaultIgnoreRules();
+  const exists = base.column_rules.some((r) => ruleEquals(r, rule));
+  const nextColumnRules = exists
+    ? base.column_rules.filter((r) => !ruleEquals(r, rule))
+    : [...base.column_rules, rule];
+  return { ...base, column_rules: nextColumnRules };
+}
+
+export function setManualRangesInRules(
+  rules: RowIgnoreRules | undefined,
+  manualRanges: string,
+): RowIgnoreRules {
+  return { ...(rules ?? createDefaultIgnoreRules()), manual_ranges: manualRanges };
+}
+
+export function computeClampedPopoverPosition(
+  rect: { left: number; bottom: number },
+  viewport: { width: number; height: number },
+): { top: number; left: number } {
+  const left = Math.min(Math.max(12, rect.left), Math.max(12, viewport.width - 296));
+  const top = Math.min(rect.bottom + 6, Math.max(12, viewport.height - 230));
+  return { top, left };
+}
+
+export interface CellPopoverState {
+  rowNumber: number;
+  colIdx: number;
+  columnHeader: string;
+  rawValue: unknown;
+  region: MergedRegion | null;
+  top: number;
+  left: number;
+}
+
+export interface BuildCellPopoverStateInput {
+  rect: { left: number; bottom: number };
+  viewport: { width: number; height: number };
+  rowNumber: number;
+  colIdx: number;
+  headers: string[];
+  rawValue: unknown;
+  region: MergedRegion | null;
+}
+
+export function buildCellPopoverState({
+  rect,
+  viewport,
+  rowNumber,
+  colIdx,
+  headers,
+  rawValue,
+  region,
+}: BuildCellPopoverStateInput): CellPopoverState {
+  const position = computeClampedPopoverPosition(rect, viewport);
+  return {
+    rowNumber,
+    colIdx,
+    columnHeader: headers[colIdx] ?? `Column ${colIdx + 1}`,
+    rawValue,
+    region,
+    ...position,
+  };
+}
+
+export function applyRegionOverrideToRules(
+  mergeRules: MergeFillRules,
+  regionId: string,
+  action: MergeOverrideAction,
+): MergeFillRules {
+  if (!regionId || isUnsafePathSegment(regionId)) return mergeRules;
+  return {
+    ...mergeRules,
+    region_overrides: updateMergeOverrides(mergeRules.region_overrides, regionId, action),
+  };
+}
+

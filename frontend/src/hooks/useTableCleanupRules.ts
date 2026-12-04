@@ -7,22 +7,19 @@ import type {
   SheetPreview,
 } from '../types/domain';
 import {
+  applyRegionOverrideToRules,
+  buildCellPopoverState,
   computePopoverRuleInfo,
   createDefaultIgnoreRules,
   createDefaultMergeRules,
   evaluatePreviewRows,
-  ruleEquals,
+  setManualRangesInRules,
+  toggleColumnRuleInRules,
+  toggleManualRowInRules,
 } from '../utils/tableCleanup';
+import type { CellPopoverState } from '../utils/tableCleanup';
 
-export interface CellPopoverState {
-  rowNumber: number;
-  colIdx: number;
-  columnHeader: string;
-  rawValue: unknown;
-  region: MergedRegion | null;
-  top: number;
-  left: number;
-}
+export type { CellPopoverState };
 
 interface UseTableCleanupRulesOptions {
   focusedTableId: string | null;
@@ -70,48 +67,40 @@ export function useTableCleanupRules({
 
   const handleToggleManualRow = useCallback(
     (rowNumber: number) => {
-      updateFocusedTable((t) => {
-        const rules = t.ignore_rules ?? createDefaultIgnoreRules();
-        const exists = rules.manual_rows.includes(rowNumber);
-        const nextManual = exists
-          ? rules.manual_rows.filter((r) => r !== rowNumber)
-          : [...rules.manual_rows, rowNumber].sort((a, b) => a - b);
-        return { ...t, ignore_rules: { ...rules, manual_rows: nextManual } };
-      });
+      updateFocusedTable((t) => ({
+        ...t,
+        ignore_rules: toggleManualRowInRules(t.ignore_rules, rowNumber),
+      }));
     },
     [updateFocusedTable],
   );
 
   const handleManualRangesChange = useCallback(
     (value: string) => {
-      updateFocusedTable((t) => {
-        const rules = t.ignore_rules ?? createDefaultIgnoreRules();
-        return { ...t, ignore_rules: { ...rules, manual_ranges: value } };
-      });
+      updateFocusedTable((t) => ({
+        ...t,
+        ignore_rules: setManualRangesInRules(t.ignore_rules, value),
+      }));
     },
     [updateFocusedTable],
   );
 
   const handleToggleColumnRule = useCallback(
     (rule: ColumnGarbageRule) => {
-      updateFocusedTable((t) => {
-        const rules = t.ignore_rules ?? createDefaultIgnoreRules();
-        const exists = rules.column_rules.some((r) => ruleEquals(r, rule));
-        const nextColumnRules = exists
-          ? rules.column_rules.filter((r) => !ruleEquals(r, rule))
-          : [...rules.column_rules, rule];
-        return { ...t, ignore_rules: { ...rules, column_rules: nextColumnRules } };
-      });
+      updateFocusedTable((t) => ({
+        ...t,
+        ignore_rules: toggleColumnRuleInRules(t.ignore_rules, rule),
+      }));
     },
     [updateFocusedTable],
   );
 
   const handleRegionOverrideFromPopover = useCallback(
     (regionId: string, action: 'fill' | 'keep_blank' | 'ignore_row') => {
-      handleMergeRulesChange({
-        ...currentMergeRules,
-        region_overrides: { ...currentMergeRules.region_overrides, [regionId]: action },
-      });
+      const nextRules = applyRegionOverrideToRules(currentMergeRules, regionId, action);
+      if (nextRules !== currentMergeRules) {
+        handleMergeRulesChange(nextRules);
+      }
     },
     [currentMergeRules, handleMergeRulesChange],
   );
@@ -130,37 +119,36 @@ export function useTableCleanupRules({
         return;
       }
       if (!focusedTable) return;
-      const rect = cellEl.getBoundingClientRect();
-      const clampedLeft = Math.min(
-        Math.max(12, rect.left),
-        Math.max(12, window.innerWidth - 296),
+      setCellPopover(
+        buildCellPopoverState({
+          rect: cellEl.getBoundingClientRect(),
+          viewport: { width: window.innerWidth, height: window.innerHeight },
+          rowNumber,
+          colIdx,
+          headers: preview.headers,
+          rawValue: effectiveValue,
+          region,
+        }),
       );
-      const clampedTop = Math.min(rect.bottom + 6, Math.max(12, window.innerHeight - 230));
-      setCellPopover({
-        rowNumber,
-        colIdx,
-        columnHeader: preview.headers[colIdx] ?? `Column ${colIdx + 1}`,
-        rawValue: effectiveValue,
-        region,
-        top: clampedTop,
-        left: clampedLeft,
-      });
     },
     [focusedTable, onHeaderRowChange, preview],
   );
 
-  const evaluatedRows = useMemo(() => {
-    if (!preview) return [];
-    return evaluatePreviewRows({
-      rawRows: preview.raw_rows,
-      headerRow: preview.header_row,
-      headers: preview.headers,
-      mergedRegions,
-      mergeRules: currentMergeRules,
-      ignoreRules: currentIgnoreRules,
-      maxColumns,
-    });
-  }, [preview, mergedRegions, currentMergeRules, currentIgnoreRules, maxColumns]);
+  const evaluatedRows = useMemo(
+    () =>
+      preview
+        ? evaluatePreviewRows({
+            rawRows: preview.raw_rows,
+            headerRow: preview.header_row,
+            headers: preview.headers,
+            mergedRegions,
+            mergeRules: currentMergeRules,
+            ignoreRules: currentIgnoreRules,
+            maxColumns,
+          })
+        : [],
+    [preview, mergedRegions, currentMergeRules, currentIgnoreRules, maxColumns],
+  );
 
   const ignoredRowsOnPage = useMemo(() => evaluatedRows.filter((r) => r.ignored), [evaluatedRows]);
   const visibleGridRows = useMemo(
@@ -168,34 +156,57 @@ export function useTableCleanupRules({
     [evaluatedRows, showIgnoredInline],
   );
 
-  const popoverRuleInfo = useMemo(() => {
-    if (!cellPopover || !preview) return null;
-    return computePopoverRuleInfo(
-      cellPopover.columnHeader,
-      cellPopover.colIdx,
-      cellPopover.rawValue,
-      preview.header_row,
-      evaluatedRows,
-      currentIgnoreRules.column_rules,
-    );
-  }, [cellPopover, preview, evaluatedRows, currentIgnoreRules.column_rules]);
+  const popoverRuleInfo = useMemo(
+    () =>
+      cellPopover && preview
+        ? computePopoverRuleInfo({
+            columnHeader: cellPopover.columnHeader,
+            colIdx: cellPopover.colIdx,
+            rawValue: cellPopover.rawValue,
+            headerRow: preview.header_row,
+            evaluatedRows,
+            activeColumnRules: currentIgnoreRules.column_rules,
+          })
+        : null,
+    [cellPopover, preview, evaluatedRows, currentIgnoreRules.column_rules],
+  );
 
-  return {
-    showIgnoredInline,
-    setShowIgnoredInline,
-    cellPopover,
-    currentMergeRules,
-    currentIgnoreRules,
-    evaluatedRows,
-    ignoredRowsOnPage,
-    visibleGridRows,
-    popoverRuleInfo,
-    handleClosePopover,
-    handleMergeRulesChange,
-    handleToggleManualRow,
-    handleManualRangesChange,
-    handleToggleColumnRule,
-    handleRegionOverrideFromPopover,
-    handleCellActivate,
-  };
+  return useMemo(
+    () => ({
+      showIgnoredInline,
+      setShowIgnoredInline,
+      cellPopover,
+      currentMergeRules,
+      currentIgnoreRules,
+      evaluatedRows,
+      ignoredRowsOnPage,
+      visibleGridRows,
+      popoverRuleInfo,
+      handleClosePopover,
+      handleMergeRulesChange,
+      handleToggleManualRow,
+      handleManualRangesChange,
+      handleToggleColumnRule,
+      handleRegionOverrideFromPopover,
+      handleCellActivate,
+    }),
+    [
+      showIgnoredInline,
+      setShowIgnoredInline,
+      cellPopover,
+      currentMergeRules,
+      currentIgnoreRules,
+      evaluatedRows,
+      ignoredRowsOnPage,
+      visibleGridRows,
+      popoverRuleInfo,
+      handleClosePopover,
+      handleMergeRulesChange,
+      handleToggleManualRow,
+      handleManualRangesChange,
+      handleToggleColumnRule,
+      handleRegionOverrideFromPopover,
+      handleCellActivate,
+    ],
+  );
 }

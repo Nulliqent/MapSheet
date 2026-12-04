@@ -10,6 +10,10 @@ from typing import Any, Callable, Optional
 
 from openpyxl import load_workbook
 from openpyxl.utils import get_column_letter
+import zipfile
+
+MAX_XLSX_UNCOMPRESSED_BYTES = 100 * 1024 * 1024
+MAX_XLSX_ZIP_ENTRIES = 2000
 
 
 class InvalidWorkbookError(ValueError):
@@ -312,9 +316,23 @@ def evaluate_row_ignore_reason(
     return None
 
 
+def _check_uncompressed_size(content: bytes) -> None:
+    try:
+        with zipfile.ZipFile(io.BytesIO(content)) as archive:
+            infolist = archive.infolist()
+            if len(infolist) > MAX_XLSX_ZIP_ENTRIES:
+                raise InvalidWorkbookError("Workbook contains too many archive entries.")
+            total = sum(info.file_size for info in infolist)
+    except zipfile.BadZipFile as exc:
+        raise InvalidWorkbookError("Invalid or corrupted .xlsx workbook.") from exc
+    if total > MAX_XLSX_UNCOMPRESSED_BYTES:
+        raise InvalidWorkbookError("Workbook expands beyond the allowed uncompressed size.")
+
+
 def inspect_workbook_bytes(content: bytes) -> list[dict[str, Any]]:
     if not content:
         raise InvalidWorkbookError("Uploaded .xlsx file is empty.")
+    _check_uncompressed_size(content)
     try:
         wb = load_workbook(io.BytesIO(content), read_only=True, data_only=True)
     except Exception as exc:
