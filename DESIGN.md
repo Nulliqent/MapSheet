@@ -36,6 +36,7 @@ Both themes share identical layout topology, `32–36px` compact row rhythm, `1p
 
 ## Typography & Density
 
+- **Fonts are self-hosted** (`frontend/public/fonts/`, variable woff2 via `@font-face` in `index.css`); no third-party font requests, so the Docker workbench renders identically offline.
 - **UI Sans**: `"Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif` — fixed scale (`text-lg` 18px page headings, `text-sm` 14px primary inputs, `text-xs` 12px controls/labels, `text-[11px]` uppercase tracked table headers).
 - **Data Monospace (`.ms-mono`)**: `"JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace` with `font-variant-numeric: tabular-nums` — reserved strictly for dot-paths, row numbers, cell previews, and JSON payloads.
 - **Row Rhythm**: Compact `32–36px` data rows with `1px` borders and `12–16px` panel gutters for high-density spreadsheet inspection on desktop viewports.
