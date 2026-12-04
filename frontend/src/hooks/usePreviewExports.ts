@@ -36,13 +36,28 @@ export function usePreviewExports({
   const [copied, setCopied] = useState(false);
   const copyTimerRef = useRef<number | null>(null);
 
-  useEffect(() => {
-    return () => {
-      if (copyTimerRef.current !== null) {
-        window.clearTimeout(copyTimerRef.current);
-      }
-    };
+  const clearCopyTimer = useCallback(() => {
+    if (copyTimerRef.current !== null) {
+      window.clearTimeout(copyTimerRef.current);
+      copyTimerRef.current = null;
+    }
   }, []);
+
+  useEffect(() => clearCopyTimer, [clearCopyTimer]);
+
+  const exportPayload = useCallback(
+    (payloadPretty: boolean) => {
+      if (!schema) throw new Error('Select a Target Schema before exporting.');
+      return apiClient.exportTransform({
+        schema_id: schema.id,
+        fields: schema.fields,
+        tables: tableInputs,
+        mode: exportMode,
+        pretty: payloadPretty,
+      });
+    },
+    [schema, tableInputs, exportMode],
+  );
 
   const runExportStep = useCallback(
     async (
@@ -68,55 +83,35 @@ export function usePreviewExports({
   const handleDownloadJson = useCallback(async () => {
     if (!schema) return;
     await runExportStep('download', 'Failed to export JSON.', async () => {
-      const result = await apiClient.exportTransform({
-        schema_id: schema.id,
-        fields: schema.fields,
-        tables: tableInputs,
-        mode: exportMode,
-        pretty,
-      });
+      const result = await exportPayload(pretty);
       downloadJsonFile(result.jsonText, `${slugifyFilename(schema.name)}.json`);
     });
-  }, [schema, tableInputs, exportMode, pretty, runExportStep]);
+  }, [schema, pretty, exportPayload, runExportStep]);
 
   const handleCopyJson = useCallback(async () => {
     if (!schema) return;
     const ok = await runExportStep('copy', 'Failed to copy JSON to clipboard.', async () => {
-      const result = await apiClient.exportTransform({
-        schema_id: schema.id,
-        fields: schema.fields,
-        tables: tableInputs,
-        mode: exportMode,
-        pretty,
-      });
+      const result = await exportPayload(pretty);
       await navigator.clipboard.writeText(result.jsonText);
     });
     if (!ok) return;
     setCopied(true);
-    if (copyTimerRef.current !== null) {
-      window.clearTimeout(copyTimerRef.current);
-    }
+    clearCopyTimer();
     copyTimerRef.current = window.setTimeout(() => {
       setCopied(false);
       copyTimerRef.current = null;
     }, 2000);
-  }, [schema, tableInputs, exportMode, pretty, runExportStep]);
+  }, [schema, pretty, exportPayload, runExportStep, clearCopyTimer]);
 
   const handleSendToCompare = useCallback(
     async (target: SendToCompareTarget) => {
       if (!schema || !onSendToJsonCompare || totalRows === 0) return;
       await runExportStep('compare', 'Failed to send JSON to JSON Compare.', async () => {
-        const result = await apiClient.exportTransform({
-          schema_id: schema.id,
-          fields: schema.fields,
-          tables: tableInputs,
-          mode: exportMode,
-          pretty: true,
-        });
+        const result = await exportPayload(true);
         onSendToJsonCompare(result.jsonText, target, `${slugifyFilename(schema.name)}.json`);
       });
     },
-    [schema, onSendToJsonCompare, totalRows, tableInputs, exportMode, runExportStep],
+    [schema, onSendToJsonCompare, totalRows, exportPayload, runExportStep],
   );
 
   return useMemo(

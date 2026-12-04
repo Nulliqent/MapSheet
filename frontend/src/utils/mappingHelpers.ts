@@ -140,3 +140,21 @@ export function getSafeFieldError(
   const value = getSafeOwnValue(fieldErrorSummary, path);
   return isFieldErrorSummary(value) ? value : undefined;
 }
+
+export function updateSlotColumn(rule: FieldMappingRule, slotIndex: number, value: string): FieldMappingRule {
+  const nextCols = rule.source_columns.length > 0 ? [...rule.source_columns] : [''];
+  nextCols[slotIndex] = value;
+  if (nextCols.length === 1 && nextCols[0] === '') {
+    return { ...rule, source_columns: [] };
+  }
+  return { ...rule, source_columns: nextCols };
+}
+
+export function removeSlotColumn(rule: FieldMappingRule, slotIndex: number): FieldMappingRule {
+  return { ...rule, source_columns: rule.source_columns.filter((_, i) => i !== slotIndex) };
+}
+
+export function appendSlotColumn(rule: FieldMappingRule): FieldMappingRule {
+  const base = rule.source_columns.length > 0 ? rule.source_columns : [''];
+  return { ...rule, source_columns: [...base, ''] };
+}

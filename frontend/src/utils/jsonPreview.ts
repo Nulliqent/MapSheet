@@ -220,33 +220,35 @@ function skipWhitespaceCodes(text: string, start: number, limit: number): number
   return i;
 }
 
-function scanNumberEnd(text: string, start: number, limit: number): number {
-  let i = text.charCodeAt(start) === 45 ? start + 1 : start;
-  if (i >= limit || !isDigitCode(text.charCodeAt(i))) {
-    return -1;
-  }
+function scanDigitRun(text: string, start: number, limit: number): number {
+  let i = start;
   while (i < limit && isDigitCode(text.charCodeAt(i))) {
     i += 1;
   }
-  if (i < limit && text.charCodeAt(i) === 46) {
-    i += 1;
-    while (i < limit && isDigitCode(text.charCodeAt(i))) {
-      i += 1;
-    }
-  }
-  if (i < limit && (text.charCodeAt(i) === 101 || text.charCodeAt(i) === 69)) {
-    let exp = i + 1;
-    if (exp < limit && (text.charCodeAt(exp) === 43 || text.charCodeAt(exp) === 45)) {
-      exp += 1;
-    }
-    if (exp < limit && isDigitCode(text.charCodeAt(exp))) {
-      i = exp + 1;
-      while (i < limit && isDigitCode(text.charCodeAt(i))) {
-        i += 1;
-      }
-    }
-  }
   return i;
+}
+
+function scanExponentEnd(text: string, start: number, limit: number): number {
+  const marker = start < limit ? text.charCodeAt(start) : -1;
+  if (marker !== 101 && marker !== 69) return start;
+  let exp = start + 1;
+  if (exp < limit && (text.charCodeAt(exp) === 43 || text.charCodeAt(exp) === 45)) {
+    exp += 1;
+  }
+  if (exp >= limit || !isDigitCode(text.charCodeAt(exp))) return start;
+  return scanDigitRun(text, exp + 1, limit);
+}
+
+function scanNumberEnd(text: string, start: number, limit: number): number {
+  const digitsStart = text.charCodeAt(start) === 45 ? start + 1 : start;
+  if (digitsStart >= limit || !isDigitCode(text.charCodeAt(digitsStart))) {
+    return -1;
+  }
+  let i = scanDigitRun(text, digitsStart, limit);
+  if (i < limit && text.charCodeAt(i) === 46) {
+    i = scanDigitRun(text, i + 1, limit);
+  }
+  return scanExponentEnd(text, i, limit);
 }
 
 const KEYWORD_TOKENS: readonly { word: string; type: 'boolean' | 'null' }[] = [
@@ -325,6 +327,28 @@ function consumeQuotedToken(
   return afterWs;
 }
 
+/** Returns the next index, `limit` when scanning must stop, or null when no literal/number starts at `i`. */
+function tryConsumeLiteralOrNumber(
+  text: string,
+  i: number,
+  limit: number,
+  state: TokenScanState,
+): number | null {
+  const code = text.charCodeAt(i);
+  const kw =
+    code === 116 || code === 102 || code === 110 ? matchKeywordToken(text, i, limit) : null;
+  if (kw) {
+    if (flushPunctToken(text, i, state)) return limit;
+    state.tokens.push({ type: kw.type, text: text.slice(i, kw.end), offset: i });
+    return kw.end;
+  }
+  const numEnd = code === 45 || isDigitCode(code) ? scanNumberEnd(text, i, limit) : -1;
+  if (numEnd === -1) return null;
+  if (flushPunctToken(text, i, state)) return limit;
+  state.tokens.push({ type: 'number', text: text.slice(i, numEnd), offset: i });
+  return numEnd;
+}
+
 export function tokenizeJson(
   jsonText: string,
   maxTokens = Number.POSITIVE_INFINITY,
@@ -339,26 +363,13 @@ export function tokenizeJson(
   let i = 0;
 
   while (i < limit && state.tokens.length < maxTokens) {
-    const code = text.charCodeAt(i);
-    if (code === 34) {
+    if (text.charCodeAt(i) === 34) {
       i = consumeQuotedToken(text, i, limit, state);
       continue;
     }
-    const kw =
-      code === 116 || code === 102 || code === 110
-        ? matchKeywordToken(text, i, limit)
-        : null;
-    if (kw) {
-      if (flushPunctToken(text, i, state)) break;
-      state.tokens.push({ type: kw.type, text: text.slice(i, kw.end), offset: i });
-      i = kw.end;
-      continue;
-    }
-    const numEnd = code === 45 || isDigitCode(code) ? scanNumberEnd(text, i, limit) : -1;
-    if (numEnd !== -1) {
-      if (flushPunctToken(text, i, state)) break;
-      state.tokens.push({ type: 'number', text: text.slice(i, numEnd), offset: i });
-      i = numEnd;
+    const next = tryConsumeLiteralOrNumber(text, i, limit, state);
+    if (next !== null) {
+      i = next;
       continue;
     }
     if (state.punctStart === -1) state.punctStart = i;

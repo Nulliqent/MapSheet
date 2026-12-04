@@ -1,0 +1,90 @@
+import type { FieldType, TargetField } from '../types/domain';
+import { MAX_JSON_FILE_BYTES } from './jsonCompare';
+import { isPlainObject, isUnsafePathSegment } from './jsonCompareSort';
+
+export const MAX_FIELD_PATH_DEPTH = 64;
+export const MAX_FIELD_PATH_LENGTH = 512;
+export const MAX_INFERRED_FIELDS = 2000;
+
+export const FIELD_TYPES: FieldType[] = ['string', 'number', 'boolean', 'date'];
+
+/** True when a dot path is empty, unsafe, or exceeds depth/length bounds. */
+export function isInvalidFieldPath(path: string): boolean {
+  const trimmed = path.trim();
+  if (!trimmed || trimmed.length > MAX_FIELD_PATH_LENGTH) return true;
+  const segments = trimmed.split('.').map((s) => s.trim());
+  if (segments.length > MAX_FIELD_PATH_DEPTH) return true;
+  return segments.some((s) => !s || isUnsafePathSegment(s));
+}
+
+export function parseDefaultValue(raw: string, type: FieldType): string | number | boolean | null {
+  if (raw === '') return null;
+  if (type === 'number') {
+    const n = Number(raw);
+    return Number.isNaN(n) ? raw : n;
+  }
+  if (type === 'boolean') {
+    if (raw.toLowerCase() === 'true') return true;
+    if (raw.toLowerCase() === 'false') return false;
+  }
+  return raw;
+}
+
+function readDefault(rawDefault: unknown): TargetField['default'] {
+  return rawDefault === null ||
+    typeof rawDefault === 'string' ||
+    typeof rawDefault === 'number' ||
+    typeof rawDefault === 'boolean'
+    ? rawDefault
+    : null;
+}
+
+export function parseImportedSchemaField(raw: unknown): TargetField {
+  if (!isPlainObject(raw) || typeof raw.path !== 'string') {
+    throw new Error('Imported schema contains an invalid field definition.');
+  }
+  if (isInvalidFieldPath(raw.path)) {
+    throw new Error(`Imported schema contains an invalid or unsafe field path: "${raw.path}".`);
+  }
+  return {
+    path: raw.path.trim(),
+    type:
+      typeof raw.type === 'string' && FIELD_TYPES.includes(raw.type as FieldType)
+        ? (raw.type as FieldType)
+        : 'string',
+    required: Boolean(raw.required),
+    default: readDefault(raw.default),
+  };
+}
+
+function parseJsonText(text: string): unknown {
+  try {
+    return JSON.parse(text);
+  } catch (err: unknown) {
+    if (err instanceof RangeError) {
+      throw new Error('Imported Target Schema JSON exceeds parser nesting depth limit.');
+    }
+    throw new Error('Could not read imported file. Ensure it is valid JSON.');
+  }
+}
+
+export function parseImportedSchemaJson(
+  text: string,
+  filename: string,
+): { name: string; fields: TargetField[] } {
+  if (text.length > MAX_JSON_FILE_BYTES) {
+    throw new Error('Imported Target Schema JSON exceeds the 20 MB maximum size limit.');
+  }
+  const parsed = parseJsonText(text);
+  if (!isPlainObject(parsed) || !Array.isArray(parsed.fields) || parsed.fields.length === 0) {
+    throw new Error('Imported JSON must contain a non-empty "fields" array.');
+  }
+  if (parsed.fields.length > MAX_INFERRED_FIELDS) {
+    throw new Error(`Imported Target Schema exceeds ${MAX_INFERRED_FIELDS} fields.`);
+  }
+  const rawName = typeof parsed.name === 'string' ? parsed.name.trim() : '';
+  return {
+    name: rawName || filename.replace(/\.json$/i, ''),
+    fields: parsed.fields.map(parseImportedSchemaField),
+  };
+}

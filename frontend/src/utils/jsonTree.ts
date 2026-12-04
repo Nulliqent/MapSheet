@@ -1,4 +1,5 @@
 import type { TargetField } from '../types/domain';
+import { MAX_FIELD_PATH_DEPTH, MAX_FIELD_PATH_LENGTH } from './schemaIo';
 
 export type TreeNode =
   | { kind: 'object'; key: string; fullPath: string; children: TreeNode[] }
@@ -36,8 +37,9 @@ export function buildTreeNodes(fields: TargetField[]): TreeNode[] {
   const root: TreeNode[] = [];
 
   for (const field of fields) {
+    if (field.path.length > MAX_FIELD_PATH_LENGTH) continue;
     const segments = field.path.split('.').filter(Boolean);
-    if (segments.length === 0) continue;
+    if (segments.length === 0 || segments.length > MAX_FIELD_PATH_DEPTH) continue;
 
     let currentChildren = root;
     let prefix = '';
@@ -58,38 +60,42 @@ export function buildTreeNodes(fields: TargetField[]): TreeNode[] {
   return root;
 }
 
-function walkTreeNodes(list: TreeNode[], depth: number, lines: TreeLine[]): void {
-  list.forEach((node, index) => {
-    const hasComma = index < list.length - 1;
-    if (node.kind === 'object') {
-      lines.push({
-        kind: 'open-object',
-        depth,
-        key: node.key,
-        fullPath: node.fullPath,
-      });
-      walkTreeNodes(node.children, depth + 1, lines);
-      lines.push({
-        kind: 'close-object',
-        depth,
-        fullPath: node.fullPath,
-        hasComma,
-      });
-    } else {
-      lines.push({
-        kind: 'leaf',
-        depth,
-        key: node.key,
-        field: node.field,
-        hasComma,
-      });
-    }
-  });
+interface WalkFrame {
+  list: TreeNode[];
+  depth: number;
+  index: number;
+  closing: Extract<TreeLine, { kind: 'close-object' }> | null;
+}
+
+function leafLine(node: Extract<TreeNode, { kind: 'leaf' }>, depth: number, hasComma: boolean): TreeLine {
+  return { kind: 'leaf', depth, key: node.key, field: node.field, hasComma };
 }
 
 export function flattenTreeToLines(nodes: TreeNode[]): TreeLine[] {
   const lines: TreeLine[] = [{ kind: 'open-root', depth: 0 }];
-  walkTreeNodes(nodes, 1, lines);
+  const stack: WalkFrame[] = [{ list: nodes, depth: 1, index: 0, closing: null }];
+  while (stack.length > 0) {
+    const frame = stack[stack.length - 1];
+    if (frame.index >= frame.list.length) {
+      stack.pop();
+      if (frame.closing) lines.push(frame.closing);
+      continue;
+    }
+    const node = frame.list[frame.index];
+    const hasComma = frame.index < frame.list.length - 1;
+    frame.index += 1;
+    if (node.kind === 'leaf') {
+      lines.push(leafLine(node, frame.depth, hasComma));
+      continue;
+    }
+    lines.push({ kind: 'open-object', depth: frame.depth, key: node.key, fullPath: node.fullPath });
+    stack.push({
+      list: node.children,
+      depth: frame.depth + 1,
+      index: 0,
+      closing: { kind: 'close-object', depth: frame.depth, fullPath: node.fullPath, hasComma },
+    });
+  }
   lines.push({ kind: 'close-root', depth: 0 });
   return lines;
 }

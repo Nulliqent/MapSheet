@@ -17,6 +17,12 @@ import type { CellPopoverState } from './useTableCleanupRules';
 export { makeTableId, PREVIEW_PAGE_SIZE };
 export type { CellPopoverState, FocusedSheet, ProfileRulesNotice };
 
+export const MAX_XLSX_UPLOAD_BYTES = 25 * 1024 * 1024;
+
+function isXlsx(file: File): boolean {
+  return file.name.toLowerCase().endsWith('.xlsx');
+}
+
 interface UseUploadTablesStateOptions {
   selectedSchemaId?: string | null;
   uploadedFiles: UploadedSourceFile[];
@@ -103,11 +109,15 @@ export function useUploadTablesState({
       setError(null);
       setNotice(null);
 
-      const invalid = incoming.filter((f) => !f.name.toLowerCase().endsWith('.xlsx'));
-      const valid = incoming.filter((f) => f.name.toLowerCase().endsWith('.xlsx'));
+      const invalid = incoming.filter((f) => !isXlsx(f));
+      const oversized = incoming.filter((f) => isXlsx(f) && f.size > MAX_XLSX_UPLOAD_BYTES);
+      const valid = incoming.filter((f) => isXlsx(f) && f.size <= MAX_XLSX_UPLOAD_BYTES);
       if (invalid.length > 0) {
         const names = invalid.map((f) => `"${f.name}"`).join(', ');
         setError(`Only .xlsx Source Files are supported. Rejected: ${names}.`);
+      } else if (oversized.length > 0) {
+        const names = oversized.map((f) => `"${f.name}"`).join(', ');
+        setError(`Source Files must be 25 MiB or smaller. Rejected: ${names}.`);
       }
       if (valid.length === 0) return;
 

@@ -42,6 +42,7 @@ def create_app(
 
     if resolved_static:
         static_path = Path(resolved_static)
+        static_root = static_path.resolve()
         if static_path.is_dir():
             assets_dir = static_path / "assets"
             if assets_dir.is_dir():
@@ -53,8 +54,13 @@ def create_app(
             def serve_spa(full_path: str) -> FileResponse:
                 if full_path == "api" or full_path.startswith("api/"):
                     raise HTTPException(status_code=404, detail="API route not found.")
-                candidate = (static_path / full_path).resolve()
-                if full_path and candidate.is_file() and str(candidate).startswith(str(static_path.resolve())):
+                candidate = (static_root / full_path).resolve()
+                if (
+                    full_path
+                    and candidate != static_root
+                    and candidate.is_relative_to(static_root)
+                    and candidate.is_file()
+                ):
                     return FileResponse(str(candidate))
                 return FileResponse(str(index_file))
 

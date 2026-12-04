@@ -1,5 +1,4 @@
-import { useEffect, useState } from 'react';
-import { apiClient } from '../api/client';
+import { useCallback, useEffect, useState } from 'react';
 import type {
   FieldMappingRule,
   MappingProfile,
@@ -7,12 +6,7 @@ import type {
   SelectedSourceTable,
   TargetSchema,
 } from '../types/domain';
-import { validateJsonFile } from '../utils/jsonCompare';
-import {
-  buildProfilePayload,
-  downloadProfileJson,
-  parseImportedProfileJson,
-} from '../utils/profileIo';
+import { useProfileMatchActions } from '../hooks/useProfileMatchActions';
 import { ProfileActionsToolbar } from './ProfileActionsToolbar';
 import { ProfileAutoMatchBanner } from './ProfileAutoMatchBanner';
 
@@ -46,104 +40,27 @@ export function ProfileMatchBar({
   const appliedProfileName = appliedProfile?.name ?? '';
   const syncKey = `${appliedProfile?.id ?? ''}::${activeTable.id}`;
   const [profileName, setProfileName] = useState(appliedProfileName);
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
+  const clearProfileName = useCallback(() => setProfileName(''), []);
+  const actions = useProfileMatchActions({
+    schema,
+    activeTable,
+    currentRules,
+    appliedProfile,
+    profileName,
+    onProfileNameCleared: clearProfileName,
+    onProfileSaved,
+    onProfileImported,
+    onProfileDeleted,
+  });
+  const { clearMessages, saving, error, notice } = actions;
 
   useEffect(() => {
     setProfileName(appliedProfileName);
-    setError(null);
-    setNotice(null);
-  }, [appliedProfileName, syncKey]);
+    clearMessages();
+  }, [appliedProfileName, syncKey, clearMessages]);
 
   const selectedMatch =
     matches.find((m) => m.profile.id === selectedMatchId) ?? matches[0] ?? null;
-
-  const handleSaveNew = async () => {
-    setError(null);
-    setNotice(null);
-    const trimmed = profileName.trim();
-    if (!trimmed) {
-      setError('Enter a Mapping Profile name before saving.');
-      return;
-    }
-    setSaving(true);
-    try {
-      const payload = buildProfilePayload(trimmed, schema.id, activeTable, currentRules);
-      const created = await apiClient.createProfile(payload);
-      onProfileSaved(created);
-      setNotice(`Saved "${created.name}".`);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to save Mapping Profile.');
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  const handleUpdate = async () => {
-    if (!appliedProfile) return;
-    setError(null);
-    setNotice(null);
-    const trimmed = profileName.trim() || appliedProfile.name;
-    setSaving(true);
-    try {
-      const payload = buildProfilePayload(trimmed, schema.id, activeTable, currentRules);
-      const updated = await apiClient.updateProfile(appliedProfile.id, payload);
-      onProfileSaved(updated);
-      setNotice(`Updated "${updated.name}".`);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to update Mapping Profile.');
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  const handleDelete = async () => {
-    if (!appliedProfile) return;
-    setError(null);
-    setNotice(null);
-    setSaving(true);
-    try {
-      await apiClient.deleteProfile(appliedProfile.id);
-      onProfileDeleted(appliedProfile.id);
-      setProfileName('');
-      setNotice(`Deleted "${appliedProfile.name}".`);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to delete Mapping Profile.');
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  const handleExportJson = () => {
-    setError(null);
-    const exportName = profileName.trim() || appliedProfile?.name || `${activeTable.sheet}-profile`;
-    const payload = buildProfilePayload(exportName, schema.id, activeTable, currentRules);
-    downloadProfileJson(payload);
-    setNotice(`Exported "${exportName}" as JSON.`);
-  };
-
-  const handleImportFile = async (file: File) => {
-    setError(null);
-    setNotice(null);
-    const fileError = validateJsonFile(file);
-    if (fileError) {
-      setError(fileError);
-      return;
-    }
-    try {
-      const text = await file.text();
-      const payload = parseImportedProfileJson(text, file.name, schema.id);
-      setSaving(true);
-      const created = await apiClient.createProfile(payload);
-      onProfileImported(created);
-      setNotice(`Imported and applied "${created.name}".`);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to import Mapping Profile JSON.');
-    } finally {
-      setSaving(false);
-    }
-  };
 
   return (
     <div
@@ -168,11 +85,11 @@ export function ProfileMatchBar({
         saving={saving}
         appliedProfile={appliedProfile}
         onProfileNameChange={setProfileName}
-        onSaveNew={handleSaveNew}
-        onUpdate={handleUpdate}
-        onDelete={handleDelete}
-        onExportJson={handleExportJson}
-        onImportFile={handleImportFile}
+        onSaveNew={actions.saveNew}
+        onUpdate={actions.update}
+        onDelete={actions.remove}
+        onExportJson={actions.exportJson}
+        onImportFile={actions.importFile}
       />
 
       {error && (

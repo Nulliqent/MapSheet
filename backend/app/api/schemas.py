@@ -6,13 +6,13 @@ from fastapi import APIRouter, HTTPException, Request, Response, status
 from pydantic import BaseModel, Field, field_validator
 
 from backend.app.api.common_schemas import TargetFieldDTO
-from backend.app.mapping.infer import infer_fields_from_sample
+from backend.app.mapping.infer import MAX_INFERRED_FIELDS, infer_fields_from_sample
 from backend.app.storage.db import SchemaRepository
 
 
 class TargetSchemaWriteDTO(BaseModel):
     name: str = Field(..., min_length=1)
-    fields: list[TargetFieldDTO] = Field(default_factory=list)
+    fields: list[TargetFieldDTO] = Field(default_factory=list, max_length=MAX_INFERRED_FIELDS)
 
     @field_validator("name")
     @classmethod
@@ -61,8 +61,9 @@ def create_schema(payload: TargetSchemaWriteDTO, request: Request) -> dict[str, 
 def infer_schema(payload: InferSchemaRequestDTO) -> dict[str, Any]:
     try:
         fields = infer_fields_from_sample(payload.sample)
-    except ValueError as exc:
-        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)) from exc
+    except (ValueError, RecursionError) as exc:
+        detail = "Sample JSON is too deeply nested." if isinstance(exc, RecursionError) else str(exc)
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=detail) from exc
     return {"fields": fields}
 
 

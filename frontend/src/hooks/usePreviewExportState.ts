@@ -1,6 +1,5 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import type { Dispatch, SetStateAction } from 'react';
-import { apiClient } from '../api/client';
 import type {
   ExportMode,
   FieldMappingRule,
@@ -11,9 +10,7 @@ import type {
   Step4PreviewSettings,
   TableTransformInput,
   TargetSchema,
-  TransformPreviewResponse,
 } from '../types/domain';
-import { toErrorMessage } from '../utils/jsonCompare';
 import {
   buildTruncatedJsonPreview,
   filterPreviewRecords,
@@ -26,8 +23,16 @@ import {
   removeManualRowFromTables,
 } from '../utils/tableCleanup';
 import { usePreviewExports } from './usePreviewExports';
+import { DEFAULT_PREVIEW_PAGE_SIZE, useTransformPreviewQuery } from './useTransformPreviewQuery';
 
-const DEFAULT_PAGE_SIZE = 25;
+const DEFAULT_PAGE_SIZE = DEFAULT_PREVIEW_PAGE_SIZE;
+
+export function resolveNextPage(
+  next: number | ((prev: number) => number),
+  prevPage: number,
+): number {
+  return typeof next === 'function' ? next(prevPage) : next;
+}
 
 export const DEFAULT_STEP4_SETTINGS: Step4PreviewSettings = {
   page: 1,
@@ -64,9 +69,6 @@ export function usePreviewExportState({
   const { page, viewMode, exportMode, pretty } = activeSettings;
   const onlyErrors = viewMode === 'errors';
 
-  const [preview, setPreview] = useState<TransformPreviewResponse | null>(null);
-  const [loading, setLoading] = useState(false);
-  const [loadError, setLoadError] = useState<string | null>(null);
 
   const applySettingsUpdate = useCallback(
     (updater: (prev: Step4PreviewSettings) => Step4PreviewSettings) => {
@@ -80,7 +82,7 @@ export function usePreviewExportState({
     (next: number | ((prev: number) => number)) => {
       applySettingsUpdate((prev) => ({
         ...prev,
-        page: typeof next === 'function' ? next(prev.page) : next,
+        page: resolveNextPage(next, prev.page),
       }));
     },
     [applySettingsUpdate],
@@ -105,38 +107,12 @@ export function usePreviewExportState({
     [selectedTables, tableMappings],
   );
 
-  useEffect(() => {
-    if (!schema || tableInputs.length === 0) {
-      setPreview(null);
-      return;
-    }
-    let active = true;
-    setLoading(true);
-    setLoadError(null);
-    apiClient
-      .previewTransform({
-        schema_id: schema.id,
-        fields: schema.fields,
-        tables: tableInputs,
-        page,
-        page_size: DEFAULT_PAGE_SIZE,
-        only_errors: onlyErrors,
-      })
-      .then((res) => {
-        if (active) setPreview(res);
-      })
-      .catch((err: unknown) => {
-        if (active) {
-          setLoadError(toErrorMessage(err, 'Failed to load transform preview.'));
-        }
-      })
-      .finally(() => {
-        if (active) setLoading(false);
-      });
-    return () => {
-      active = false;
-    };
-  }, [schema, tableInputs, page, onlyErrors]);
+  const { preview, loading, loadError } = useTransformPreviewQuery(
+    schema,
+    tableInputs,
+    page,
+    onlyErrors,
+  );
 
   const previewJsonRecords = useMemo(
     () => filterPreviewRecords(preview, exportMode),

@@ -523,3 +523,31 @@ export function removeColumnRuleFromTables(
     };
   });
 }
+
+export function toggleManualRowInRules(rules: RowIgnoreRules, rowNumber: number): RowIgnoreRules {
+  const exists = rules.manual_rows.includes(rowNumber);
+  const nextManual = exists
+    ? rules.manual_rows.filter((r) => r !== rowNumber)
+    : [...rules.manual_rows, rowNumber].sort((a, b) => a - b);
+  return { ...rules, manual_rows: nextManual };
+}
+
+export function toggleColumnRuleInRules(
+  rules: RowIgnoreRules,
+  rule: ColumnGarbageRule,
+): RowIgnoreRules {
+  const exists = rules.column_rules.some((r) => ruleEquals(r, rule));
+  const nextColumnRules = exists
+    ? rules.column_rules.filter((r) => !ruleEquals(r, rule))
+    : [...rules.column_rules, rule];
+  return { ...rules, column_rules: nextColumnRules };
+}
+
+export function computeClampedPopoverPosition(
+  rect: { left: number; bottom: number },
+  viewport: { width: number; height: number },
+): { top: number; left: number } {
+  const left = Math.min(Math.max(12, rect.left), Math.max(12, viewport.width - 296));
+  const top = Math.min(rect.bottom + 6, Math.max(12, viewport.height - 230));
+  return { top, left };
+}

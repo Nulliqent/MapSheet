@@ -8,6 +8,23 @@ from pydantic import BaseModel, Field
 from backend.app.excel.reader import InvalidWorkbookError, inspect_workbook_bytes, preview_sheet
 from backend.app.storage.uploads import UploadStore
 
+MAX_XLSX_UPLOAD_BYTES = 25 * 1024 * 1024
+UPLOAD_CHUNK_BYTES = 1024 * 1024
+
+
+async def _read_bounded(file: UploadFile) -> bytes:
+    chunks: list[bytes] = []
+    total = 0
+    while chunk := await file.read(UPLOAD_CHUNK_BYTES):
+        total += len(chunk)
+        if total > MAX_XLSX_UPLOAD_BYTES:
+            raise HTTPException(
+                status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+                detail="Source File exceeds the 25 MiB upload limit.",
+            )
+        chunks.append(chunk)
+    return b"".join(chunks)
+
 
 class SheetSummaryDTO(BaseModel):
     name: str
@@ -77,7 +94,7 @@ async def upload_source_file(request: Request, file: UploadFile = File(...)) -> 
             detail="Only .xlsx Source Files are supported.",
         )
 
-    content = await file.read()
+    content = await _read_bounded(file)
     try:
         sheets = inspect_workbook_bytes(content)
     except InvalidWorkbookError as exc:

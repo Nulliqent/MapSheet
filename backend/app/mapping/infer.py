@@ -7,6 +7,17 @@ ISO_DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}(?:[T ]\d{2}:\d{2}:\d{2}(?:\.\d+)?(
 
 
 UNSAFE_PATH_SEGMENTS: frozenset[str] = frozenset({"__proto__", "constructor", "prototype"})
+MAX_FIELD_PATH_DEPTH = 64
+MAX_FIELD_PATH_LENGTH = 512
+MAX_INFERRED_FIELDS = 2000
+
+
+def validate_path_bounds(path: str) -> None:
+    """Raise ValueError when a dot path exceeds depth or length bounds."""
+    if len(path) > MAX_FIELD_PATH_LENGTH:
+        raise ValueError(f"Field path exceeds {MAX_FIELD_PATH_LENGTH} characters.")
+    if path.count(".") + 1 > MAX_FIELD_PATH_DEPTH:
+        raise ValueError(f"Field path exceeds depth {MAX_FIELD_PATH_DEPTH}.")
 
 
 def _infer_scalar_type(value: Any) -> str:
@@ -37,9 +48,12 @@ def _walk_sample_object(
     for key, value in obj.items():
         clean_key = _validate_sample_key(key)
         path = f"{prefix}.{clean_key}" if prefix else clean_key
+        validate_path_bounds(path)
         if isinstance(value, dict) and value:
             _walk_sample_object(value, path, fields)
         else:
+            if len(fields) >= MAX_INFERRED_FIELDS:
+                raise ValueError(f"Sample JSON exceeds {MAX_INFERRED_FIELDS} fields.")
             is_null = value is None
             fields.append(
                 {

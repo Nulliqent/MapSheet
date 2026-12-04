@@ -12,7 +12,9 @@ import {
   createDefaultIgnoreRules,
   createDefaultMergeRules,
   evaluatePreviewRows,
-  ruleEquals,
+  computeClampedPopoverPosition,
+  toggleColumnRuleInRules,
+  toggleManualRowInRules,
   updateMergeOverrides,
 } from '../utils/tableCleanup';
 
@@ -72,14 +74,10 @@ export function useTableCleanupRules({
 
   const handleToggleManualRow = useCallback(
     (rowNumber: number) => {
-      updateFocusedTable((t) => {
-        const rules = t.ignore_rules ?? createDefaultIgnoreRules();
-        const exists = rules.manual_rows.includes(rowNumber);
-        const nextManual = exists
-          ? rules.manual_rows.filter((r) => r !== rowNumber)
-          : [...rules.manual_rows, rowNumber].sort((a, b) => a - b);
-        return { ...t, ignore_rules: { ...rules, manual_rows: nextManual } };
-      });
+      updateFocusedTable((t) => ({
+        ...t,
+        ignore_rules: toggleManualRowInRules(t.ignore_rules ?? createDefaultIgnoreRules(), rowNumber),
+      }));
     },
     [updateFocusedTable],
   );
@@ -96,14 +94,10 @@ export function useTableCleanupRules({
 
   const handleToggleColumnRule = useCallback(
     (rule: ColumnGarbageRule) => {
-      updateFocusedTable((t) => {
-        const rules = t.ignore_rules ?? createDefaultIgnoreRules();
-        const exists = rules.column_rules.some((r) => ruleEquals(r, rule));
-        const nextColumnRules = exists
-          ? rules.column_rules.filter((r) => !ruleEquals(r, rule))
-          : [...rules.column_rules, rule];
-        return { ...t, ignore_rules: { ...rules, column_rules: nextColumnRules } };
-      });
+      updateFocusedTable((t) => ({
+        ...t,
+        ignore_rules: toggleColumnRuleInRules(t.ignore_rules ?? createDefaultIgnoreRules(), rule),
+      }));
     },
     [updateFocusedTable],
   );
@@ -133,20 +127,17 @@ export function useTableCleanupRules({
         return;
       }
       if (!focusedTable) return;
-      const rect = cellEl.getBoundingClientRect();
-      const clampedLeft = Math.min(
-        Math.max(12, rect.left),
-        Math.max(12, window.innerWidth - 296),
-      );
-      const clampedTop = Math.min(rect.bottom + 6, Math.max(12, window.innerHeight - 230));
+      const position = computeClampedPopoverPosition(cellEl.getBoundingClientRect(), {
+        width: window.innerWidth,
+        height: window.innerHeight,
+      });
       setCellPopover({
         rowNumber,
         colIdx,
         columnHeader: preview.headers[colIdx] ?? `Column ${colIdx + 1}`,
         rawValue: effectiveValue,
         region,
-        top: clampedTop,
-        left: clampedLeft,
+        ...position,
       });
     },
     [focusedTable, onHeaderRowChange, preview],

@@ -7,6 +7,7 @@ import type {
 } from '../types/domain';
 import { MAX_JSON_FILE_BYTES } from './jsonCompare';
 import { isPlainObject, isUnsafePathSegment } from './jsonCompareSort';
+import { isInvalidFieldPath } from './schemaIo';
 import { sanitizeMergeOverrides } from './tableCleanup';
 
 const VALID_CASINGS = new Set<string>(['none', 'upper', 'lower']);
@@ -80,9 +81,7 @@ function parseJsonObjectSafely(text: string): Record<string, unknown> {
 }
 
 function hasInvalidDotPath(path: string): boolean {
-  const trimmed = path.trim();
-  if (!trimmed) return true;
-  return trimmed.split('.').some((seg) => !seg.trim() || isUnsafePathSegment(seg.trim()));
+  return isInvalidFieldPath(path);
 }
 
 function isScalarOrNull(value: unknown): value is string | number | boolean | null {
