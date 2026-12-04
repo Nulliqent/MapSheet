@@ -71,8 +71,38 @@
   --ms-selection-fg: #e6edf3;
 }
 
+:root,
+[data-theme="light"] {
+  color-scheme: light;
+}
+
+[data-theme="dark"] {
+  color-scheme: dark;
+}
+
+@layer base {
+  /* Tailwind v4 defaults bare `border` / `divide-*` to currentColor; pin it to the hairline token. */
+  *,
+  ::after,
+  ::before,
+  ::backdrop,
+  ::file-selector-button {
+    border-color: var(--ms-border);
+  }
+
+  ::placeholder {
+    color: var(--ms-fg-muted);
+    opacity: 0.75;
+  }
+}
+
 * {
   box-sizing: border-box;
+}
+
+html {
+  accent-color: var(--ms-primary);
+  scrollbar-color: var(--ms-border-strong) transparent;
 }
 
 html,

@@ -109,7 +109,7 @@ export function SourceFilesRail({
                 </button>
               </div>
 
-              <ul className="divide-y" style={{ borderColor: 'var(--ms-border)' }}>
+              <ul className="divide-y divide-[var(--ms-border)]">
                 {file.sheets.map((sheet) => {
                   const id = makeTableId(file.upload_id, sheet.name);
                   const selectedEntry = selectedTables.find((t) => t.id === id);

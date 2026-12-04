@@ -153,7 +153,7 @@ export function OutputRecordsTable({
                       title={cellError.message}
                       className="max-w-[220px] truncate border-r px-3 py-1.5 ms-mono"
                       style={{
-                        borderColor: 'var(--ms-danger)',
+                        borderColor: 'var(--ms-border)',
                         backgroundColor: 'var(--ms-danger-soft)',
                         color: 'var(--ms-danger)',
                       }}
