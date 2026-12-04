@@ -1,13 +1,16 @@
 import { useCallback, useMemo, useState } from 'react';
 import { apiClient } from '../api/client';
-import type { TargetField, TargetSchema } from '../types/domain';
+import type { TargetField, TargetSchema, TargetSchemaWrite } from '../types/domain';
 import { toErrorMessage, validateJsonFile } from '../utils/jsonCompare';
 import { downloadJsonFile } from '../utils/jsonPreview';
 import {
+  applyUpdatedSchema,
   buildSchemaExportPayload,
+  formatInferredFieldsNotice,
   parseImportedSchemaJson,
   parseSampleJsonInput,
   readFileText,
+  removeSchemaAndResolveNext,
   validateSchemaWriteInput,
 } from '../utils/schemaIo';
 import type { EditorField } from '../utils/schemaIo';
@@ -25,6 +28,24 @@ interface UseSchemaIoActionsArgs {
   onMarkSavedNew: (createdId: string) => void;
   onApplyInferredFields: (fields: TargetField[]) => void;
   onApplyImportedSchema: (name: string, fields: TargetField[]) => void;
+}
+
+async function persistSchemaSave(
+  editingId: string | null,
+  payload: TargetSchemaWrite,
+  schemas: TargetSchema[],
+  onMarkSavedNew: (createdId: string) => void,
+  onSchemasChanged: (schemas: TargetSchema[], selectId?: string | null) => void,
+): Promise<string> {
+  if (editingId) {
+    const updated = await apiClient.updateSchema(editingId, payload);
+    onSchemasChanged(applyUpdatedSchema(schemas, updated), updated.id);
+    return `Saved "${updated.name}".`;
+  }
+  const created = await apiClient.createSchema(payload);
+  onMarkSavedNew(created.id);
+  onSchemasChanged([created, ...schemas], created.id);
+  return `Created "${created.name}".`;
 }
 
 export function useSchemaIoActions({
@@ -53,15 +74,14 @@ export function useSchemaIoActions({
 
   const runAsyncAction = useCallback(
     async (
-      action: () => Promise<string | null>,
+      action: () => Promise<string>,
       fallback: string,
       setPending?: (pending: boolean) => void,
     ) => {
       clearMessages();
       setPending?.(true);
       try {
-        const nextNotice = await action();
-        if (nextNotice) setNotice(nextNotice);
+        setNotice(await action());
       } catch (err: unknown) {
         setError(toErrorMessage(err, fallback));
       } finally {
@@ -80,17 +100,7 @@ export function useSchemaIoActions({
     }
     const { payload } = validation;
     await runAsyncAction(
-      async () => {
-        if (editingId) {
-          const updated = await apiClient.updateSchema(editingId, payload);
-          onSchemasChanged(schemas.map((s) => (s.id === updated.id ? updated : s)), updated.id);
-          return `Saved "${updated.name}".`;
-        }
-        const created = await apiClient.createSchema(payload);
-        onMarkSavedNew(created.id);
-        onSchemasChanged([created, ...schemas], created.id);
-        return `Created "${created.name}".`;
-      },
+      () => persistSchemaSave(editingId, payload, schemas, onMarkSavedNew, onSchemasChanged),
       'Failed to save Target Schema.',
       setSaving,
     );
@@ -100,9 +110,8 @@ export function useSchemaIoActions({
     async (id: string) => {
       await runAsyncAction(async () => {
         await apiClient.deleteSchema(id);
-        const next = schemas.filter((s) => s.id !== id);
-        const nextSelected = next[0] ?? null;
-        onSchemasChanged(next, nextSelected?.id ?? null);
+        const { nextSchemas, nextSelected, nextSelectedId } = removeSchemaAndResolveNext(schemas, id);
+        onSchemasChanged(nextSchemas, nextSelectedId);
         if (nextSelected) {
           onHydrateFromSchema(nextSelected);
           onSelectSchema(nextSelected.id);
@@ -126,7 +135,7 @@ export function useSchemaIoActions({
       async () => {
         const res = await apiClient.inferSchema(parsed.value);
         onApplyInferredFields(res.fields);
-        return `Inferred ${res.fields.length} field${res.fields.length === 1 ? '' : 's'} from sample JSON.`;
+        return formatInferredFieldsNotice(res.fields.length);
       },
       'Could not infer schema from sample JSON.',
       setInferring,

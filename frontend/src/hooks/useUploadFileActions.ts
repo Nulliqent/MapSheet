@@ -23,6 +23,71 @@ interface UseUploadFileActionsOptions {
   onNotice: (message: string | null) => void;
 }
 
+async function uploadValidSourceFiles(valid: File[]): Promise<UploadedSourceFile[]> {
+  const uploaded: UploadedSourceFile[] = [];
+  for (const file of valid) {
+    uploaded.push(await apiClient.uploadSourceFile(file));
+  }
+  return uploaded;
+}
+
+function formatUploadedFilesNotice(count: number): string {
+  return `Uploaded ${count} Source File${count === 1 ? '' : 's'}.`;
+}
+
+type UploadBatchOptions = Pick<
+  UseUploadFileActionsOptions,
+  | 'uploadedFiles'
+  | 'selectedTables'
+  | 'focused'
+  | 'onUploadedFilesChange'
+  | 'commitSelectedTables'
+  | 'onFocusedChange'
+  | 'onNotice'
+>;
+
+function applyUploadedBatchState(uploaded: UploadedSourceFile[], opts: UploadBatchOptions): void {
+  opts.onUploadedFilesChange([...opts.uploadedFiles, ...uploaded]);
+  const { initialTable, nextFocus } = resolvePostUploadSelection(
+    uploaded,
+    opts.selectedTables.length > 0,
+    Boolean(opts.focused),
+  );
+  if (initialTable) opts.commitSelectedTables([initialTable]);
+  if (nextFocus) opts.onFocusedChange(nextFocus);
+  opts.onNotice(formatUploadedFilesNotice(uploaded.length));
+}
+
+type RemoveFileOptions = Pick<
+  UseUploadFileActionsOptions,
+  | 'uploadedFiles'
+  | 'selectedTables'
+  | 'focused'
+  | 'onUploadedFilesChange'
+  | 'commitSelectedTables'
+  | 'onResetLoadedSheetKey'
+  | 'onFocusedChange'
+  | 'onClearPreview'
+  | 'onNotice'
+>;
+
+function applyRemovedFileState(file: UploadedSourceFile, opts: RemoveFileOptions): void {
+  const { nextFiles, nextTables, focusChanged, nextFocus } = removeFileFromTables({
+    uploadedFiles: opts.uploadedFiles,
+    selectedTables: opts.selectedTables,
+    focused: opts.focused,
+    uploadId: file.upload_id,
+  });
+  opts.onUploadedFilesChange(nextFiles);
+  opts.commitSelectedTables(nextTables);
+  if (focusChanged) {
+    opts.onResetLoadedSheetKey();
+    opts.onFocusedChange(nextFocus);
+    if (!nextFocus) opts.onClearPreview();
+  }
+  opts.onNotice(`Removed "${file.filename}".`);
+}
+
 export function useUploadFileActions({
   uploadedFiles,
   selectedTables,
@@ -38,27 +103,25 @@ export function useUploadFileActions({
   const [uploading, setUploading] = useState(false);
   const [dragging, setDragging] = useState(false);
 
-  const applyUploadedBatch = useCallback(
-    (uploaded: UploadedSourceFile[]) => {
-      onUploadedFilesChange([...uploadedFiles, ...uploaded]);
-      const { initialTable, nextFocus } = resolvePostUploadSelection(
-        uploaded,
-        selectedTables.length > 0,
-        Boolean(focused),
-      );
-      if (initialTable) commitSelectedTables([initialTable]);
-      if (nextFocus) onFocusedChange(nextFocus);
-      onNotice(`Uploaded ${uploaded.length} Source File${uploaded.length === 1 ? '' : 's'}.`);
+  const runFileAction = useCallback(
+    async (
+      action: () => Promise<void>,
+      fallback: string,
+      setPending?: (pending: boolean) => void,
+      clearError = true,
+    ) => {
+      if (clearError) onError(null);
+      onNotice(null);
+      setPending?.(true);
+      try {
+        await action();
+      } catch (err) {
+        onError(toErrorMessage(err, fallback));
+      } finally {
+        setPending?.(false);
+      }
     },
-    [
-      commitSelectedTables,
-      focused,
-      onFocusedChange,
-      onNotice,
-      onUploadedFilesChange,
-      selectedTables.length,
-      uploadedFiles,
-    ],
+    [onError, onNotice],
   );
 
   const handleFiles = useCallback(
@@ -72,55 +135,63 @@ export function useUploadFileActions({
       if (errorMessage) onError(errorMessage);
       if (valid.length === 0) return;
 
-      setUploading(true);
-      try {
-        const uploaded: UploadedSourceFile[] = [];
-        for (const file of valid) {
-          uploaded.push(await apiClient.uploadSourceFile(file));
-        }
-        applyUploadedBatch(uploaded);
-      } catch (err) {
-        onError(toErrorMessage(err, 'Failed to upload Source File.'));
-      } finally {
-        setUploading(false);
-      }
+      await runFileAction(
+        async () => {
+          const uploaded = await uploadValidSourceFiles(valid);
+          applyUploadedBatchState(uploaded, {
+            uploadedFiles,
+            selectedTables,
+            focused,
+            onUploadedFilesChange,
+            commitSelectedTables,
+            onFocusedChange,
+            onNotice,
+          });
+        },
+        'Failed to upload Source File.',
+        setUploading,
+        false,
+      );
     },
-    [applyUploadedBatch, onError, onNotice],
+    [
+      commitSelectedTables,
+      focused,
+      onError,
+      onFocusedChange,
+      onNotice,
+      onUploadedFilesChange,
+      runFileAction,
+      selectedTables,
+      uploadedFiles,
+    ],
   );
 
   const handleRemoveFile = useCallback(
     async (file: UploadedSourceFile) => {
-      onError(null);
-      onNotice(null);
-      try {
+      await runFileAction(async () => {
         await apiClient.deleteSourceFile(file.upload_id);
-        const { nextFiles, nextTables, focusChanged, nextFocus } = removeFileFromTables({
+        applyRemovedFileState(file, {
           uploadedFiles,
           selectedTables,
           focused,
-          uploadId: file.upload_id,
+          onUploadedFilesChange,
+          commitSelectedTables,
+          onResetLoadedSheetKey,
+          onFocusedChange,
+          onClearPreview,
+          onNotice,
         });
-        onUploadedFilesChange(nextFiles);
-        commitSelectedTables(nextTables);
-        if (focusChanged) {
-          onResetLoadedSheetKey();
-          onFocusedChange(nextFocus);
-          if (!nextFocus) onClearPreview();
-        }
-        onNotice(`Removed "${file.filename}".`);
-      } catch (err) {
-        onError(toErrorMessage(err, 'Failed to remove Source File.'));
-      }
+      }, 'Failed to remove Source File.');
     },
     [
       commitSelectedTables,
       focused,
       onClearPreview,
-      onError,
       onFocusedChange,
       onNotice,
       onResetLoadedSheetKey,
       onUploadedFilesChange,
+      runFileAction,
       selectedTables,
       uploadedFiles,
     ],

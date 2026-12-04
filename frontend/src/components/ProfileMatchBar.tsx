@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type {
   FieldMappingRule,
   MappingProfile,
@@ -39,6 +39,7 @@ export function ProfileMatchBar({
   const appliedProfileName = appliedProfile?.name ?? '';
   const syncKey = `${appliedProfile?.id ?? ''}::${activeTable.id}`;
   const [profileName, setProfileName] = useState(appliedProfileName);
+  const prevSyncKeyRef = useRef(syncKey);
   const clearProfileName = useCallback(() => setProfileName(''), []);
   const actions = useProfileMatchActions({
     schemaId,
@@ -54,6 +55,8 @@ export function ProfileMatchBar({
   const { clearMessages, saving, error, notice } = actions;
 
   useEffect(() => {
+    if (prevSyncKeyRef.current === syncKey) return;
+    prevSyncKeyRef.current = syncKey;
     setProfileName(appliedProfileName);
     clearMessages();
   }, [appliedProfileName, syncKey, clearMessages]);

@@ -351,7 +351,7 @@ interface RowEvaluationContext {
 function makeEvaluatedRow(
   rowNumber: number,
   cells: EvaluatedCellMeta[],
-  overrides: Partial<EvaluatedRow> = {},
+  overrides: Partial<EvaluatedRow> | null = null,
 ): EvaluatedRow {
   return {
     row_number: rowNumber,
@@ -362,8 +362,56 @@ function makeEvaluatedRow(
     matched_rule: null,
     is_manual_range: false,
     is_manual_explicit: false,
-    ...overrides,
+    ...(overrides ?? {}),
   };
+}
+
+function resolveDataRowIgnoreOverrides(
+  rowNumber: number,
+  cells: EvaluatedCellMeta[],
+  horizontalIgnoreRegion: MergedRegion | null,
+  ctx: RowEvaluationContext,
+): Partial<EvaluatedRow> | null {
+  const isExplicit = ctx.explicitManual.has(rowNumber);
+  const isRange = ctx.rangeManual.has(rowNumber);
+
+  if (isBlankCells(cells.map((c) => c.value))) {
+    return {
+      ignored: true,
+      reason_type: 'blank',
+      reason_label: 'Blank row',
+      is_manual_range: isRange,
+      is_manual_explicit: isExplicit,
+    };
+  }
+  if (horizontalIgnoreRegion) {
+    return {
+      ignored: true,
+      reason_type: 'horizontal_merge',
+      reason_label: `Merged banner (${horizontalIgnoreRegion.id})`,
+      is_manual_range: isRange,
+      is_manual_explicit: isExplicit,
+    };
+  }
+  if (isExplicit || isRange) {
+    return {
+      ignored: true,
+      reason_type: 'manual',
+      reason_label: 'Manual',
+      is_manual_range: isRange,
+      is_manual_explicit: isExplicit,
+    };
+  }
+  const matched = findMatchingColumnRule(cells, ctx.headers, ctx.columnRules);
+  if (matched) {
+    return {
+      ignored: true,
+      reason_type: 'column_rule',
+      reason_label: matched.label,
+      matched_rule: matched.rule,
+    };
+  }
+  return null;
 }
 
 export function evaluateSingleRow(row: RawPreviewRow, ctx: RowEvaluationContext): EvaluatedRow {
@@ -375,54 +423,10 @@ export function evaluateSingleRow(row: RawPreviewRow, ctx: RowEvaluationContext)
     ctx.mergedRegions,
     ctx.mergeRules,
   );
-  if (!isDataRow) {
-    return makeEvaluatedRow(row.row_number, cells);
-  }
-
-  const isExplicit = ctx.explicitManual.has(row.row_number);
-  const isRange = ctx.rangeManual.has(row.row_number);
-
-  if (isBlankCells(cells.map((c) => c.value))) {
-    return makeEvaluatedRow(row.row_number, cells, {
-      ignored: true,
-      reason_type: 'blank',
-      reason_label: 'Blank row',
-      is_manual_range: isRange,
-      is_manual_explicit: isExplicit,
-    });
-  }
-
-  if (horizontalIgnoreRegion) {
-    return makeEvaluatedRow(row.row_number, cells, {
-      ignored: true,
-      reason_type: 'horizontal_merge',
-      reason_label: `Merged banner (${horizontalIgnoreRegion.id})`,
-      is_manual_range: isRange,
-      is_manual_explicit: isExplicit,
-    });
-  }
-
-  if (isExplicit || isRange) {
-    return makeEvaluatedRow(row.row_number, cells, {
-      ignored: true,
-      reason_type: 'manual',
-      reason_label: 'Manual',
-      is_manual_range: isRange,
-      is_manual_explicit: isExplicit,
-    });
-  }
-
-  const matched = findMatchingColumnRule(cells, ctx.headers, ctx.columnRules);
-  if (matched) {
-    return makeEvaluatedRow(row.row_number, cells, {
-      ignored: true,
-      reason_type: 'column_rule',
-      reason_label: matched.label,
-      matched_rule: matched.rule,
-    });
-  }
-
-  return makeEvaluatedRow(row.row_number, cells);
+  const overrides = isDataRow
+    ? resolveDataRowIgnoreOverrides(row.row_number, cells, horizontalIgnoreRegion, ctx)
+    : null;
+  return makeEvaluatedRow(row.row_number, cells, overrides);
 }
 
 export function evaluatePreviewRows(input: EvaluatePreviewRowsInput): EvaluatedRow[] {
@@ -446,14 +450,23 @@ export interface PopoverRuleInfo {
   displayValue: string;
 }
 
-export function computePopoverRuleInfo(
-  columnHeader: string,
-  colIdx: number,
-  rawValue: unknown,
-  headerRow: number,
-  evaluatedRows: EvaluatedRow[],
-  activeColumnRules: ColumnGarbageRule[],
-): PopoverRuleInfo {
+export interface ComputePopoverRuleInfoInput {
+  columnHeader: string;
+  colIdx: number;
+  rawValue: unknown;
+  headerRow: number;
+  evaluatedRows: EvaluatedRow[];
+  activeColumnRules: ColumnGarbageRule[];
+}
+
+export function computePopoverRuleInfo({
+  columnHeader,
+  colIdx,
+  rawValue,
+  headerRow,
+  evaluatedRows,
+  activeColumnRules,
+}: ComputePopoverRuleInfoInput): PopoverRuleInfo {
   const cellInfo = normalizeCellText(rawValue);
   const candidateRule: ColumnGarbageRule = {
     column: columnHeader,

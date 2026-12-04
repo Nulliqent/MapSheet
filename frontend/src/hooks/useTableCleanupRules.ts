@@ -159,14 +159,14 @@ export function useTableCleanupRules({
   const popoverRuleInfo = useMemo(
     () =>
       cellPopover && preview
-        ? computePopoverRuleInfo(
-            cellPopover.columnHeader,
-            cellPopover.colIdx,
-            cellPopover.rawValue,
-            preview.header_row,
+        ? computePopoverRuleInfo({
+            columnHeader: cellPopover.columnHeader,
+            colIdx: cellPopover.colIdx,
+            rawValue: cellPopover.rawValue,
+            headerRow: preview.header_row,
             evaluatedRows,
-            currentIgnoreRules.column_rules,
-          )
+            activeColumnRules: currentIgnoreRules.column_rules,
+          })
         : null,
     [cellPopover, preview, evaluatedRows, currentIgnoreRules.column_rules],
   );

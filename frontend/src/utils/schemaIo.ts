@@ -1,4 +1,4 @@
-import type { FieldType, TargetField, TargetSchemaWrite } from '../types/domain';
+import type { FieldType, TargetField, TargetSchema, TargetSchemaWrite } from '../types/domain';
 import { MAX_JSON_FILE_BYTES } from './jsonCompare';
 import { isPlainObject, isUnsafePathSegment } from './jsonCompareSort';
 
@@ -186,3 +186,30 @@ export function parseSampleJsonInput(
   }
 }
 
+export function applyUpdatedSchema(
+  schemas: TargetSchema[],
+  updated: TargetSchema,
+): TargetSchema[] {
+  return schemas.map((s) => (s.id === updated.id ? updated : s));
+}
+
+export function removeSchemaAndResolveNext(
+  schemas: TargetSchema[],
+  id: string,
+): {
+  nextSchemas: TargetSchema[];
+  nextSelected: TargetSchema | null;
+  nextSelectedId: string | null;
+} {
+  const nextSchemas = schemas.filter((s) => s.id !== id);
+  const nextSelected = nextSchemas[0] ?? null;
+  return {
+    nextSchemas,
+    nextSelected,
+    nextSelectedId: nextSelected?.id ?? null,
+  };
+}
+
+export function formatInferredFieldsNotice(count: number): string {
+  return `Inferred ${count} field${count === 1 ? '' : 's'} from sample JSON.`;
+}
