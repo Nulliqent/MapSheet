@@ -12,6 +12,8 @@ import {
 } from 'lucide-react';
 import { apiClient } from '../api/client';
 import type { FieldType, TargetField, TargetSchema } from '../types/domain';
+import { MAX_JSON_FILE_BYTES, validateJsonFile } from '../utils/jsonCompare';
+import { isPlainObject, isUnsafePathSegment } from '../utils/jsonCompareSort';
 
 interface TargetSchemaStepProps {
   schemas: TargetSchema[];
@@ -41,6 +43,60 @@ function parseDefaultValue(raw: string, type: FieldType): string | number | bool
     if (raw.toLowerCase() === 'false') return false;
   }
   return raw;
+}
+
+function parseImportedSchemaField(raw: unknown): TargetField {
+  if (!isPlainObject(raw) || typeof raw.path !== 'string') {
+    throw new Error('Imported schema contains an invalid field definition.');
+  }
+  const cleanedPath = raw.path.trim();
+  const segments = cleanedPath.split('.').map((s) => s.trim());
+  if (!cleanedPath || segments.some((s) => !s || isUnsafePathSegment(s))) {
+    throw new Error(`Imported schema contains an invalid or unsafe field path: "${raw.path}".`);
+  }
+  const rawDefault = raw.default;
+  const defaultVal =
+    rawDefault === null ||
+    typeof rawDefault === 'string' ||
+    typeof rawDefault === 'number' ||
+    typeof rawDefault === 'boolean'
+      ? rawDefault
+      : null;
+  return {
+    path: cleanedPath,
+    type:
+      typeof raw.type === 'string' && FIELD_TYPES.includes(raw.type as FieldType)
+        ? (raw.type as FieldType)
+        : 'string',
+    required: Boolean(raw.required),
+    default: defaultVal,
+  };
+}
+
+function parseImportedSchemaJson(
+  text: string,
+  filename: string,
+): { name: string; fields: TargetField[] } {
+  if (text.length > MAX_JSON_FILE_BYTES) {
+    throw new Error('Imported Target Schema JSON exceeds the 20 MB maximum size limit.');
+  }
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch (err: unknown) {
+    if (err instanceof RangeError) {
+      throw new Error('Imported Target Schema JSON exceeds parser nesting depth limit.');
+    }
+    throw new Error('Could not read imported file. Ensure it is valid JSON.');
+  }
+  if (!isPlainObject(parsed) || !Array.isArray(parsed.fields) || parsed.fields.length === 0) {
+    throw new Error('Imported JSON must contain a non-empty "fields" array.');
+  }
+  const rawName = typeof parsed.name === 'string' ? parsed.name.trim() : '';
+  return {
+    name: rawName || filename.replace(/\.json$/i, ''),
+    fields: parsed.fields.map(parseImportedSchemaField),
+  };
 }
 
 export function TargetSchemaStep({
@@ -230,6 +286,12 @@ export function TargetSchemaStep({
     event.target.value = '';
     if (!file) return;
     setError(null);
+    setNotice(null);
+    const fileError = validateJsonFile(file);
+    if (fileError) {
+      setError(fileError);
+      return;
+    }
     try {
       const text = await new Promise<string>((resolve, reject) => {
         const reader = new FileReader();
@@ -237,25 +299,18 @@ export function TargetSchemaStep({
         reader.onerror = () => reject(reader.error ?? new Error('Read failed'));
         reader.readAsText(file);
       });
-      const parsed = JSON.parse(text) as { name?: string; fields?: TargetField[] };
-      if (!Array.isArray(parsed.fields) || parsed.fields.length === 0) {
-        setError('Imported JSON must contain a non-empty "fields" array.');
-        return;
-      }
+      const imported = parseImportedSchemaJson(text, file.name);
       setEditingId(null);
       setIsDraftNew(true);
-      setName(parsed.name?.trim() || file.name.replace(/\.json$/i, ''));
-      setFields(
-        parsed.fields.map((f) => ({
-          path: String(f.path ?? ''),
-          type: FIELD_TYPES.includes(f.type) ? f.type : 'string',
-          required: Boolean(f.required),
-          default: f.default ?? null,
-        })),
-      );
+      setName(imported.name);
+      setFields(imported.fields);
       setNotice(`Imported "${file.name}". Review fields and click Save Target Schema.`);
-    } catch {
-      setError('Could not read imported file. Ensure it is valid JSON.');
+    } catch (err: unknown) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : 'Could not read imported file. Ensure it is valid JSON.',
+      );
     }
   };
 

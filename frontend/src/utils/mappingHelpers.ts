@@ -1,11 +1,18 @@
 import type {
+  FieldErrorSummary,
   FieldMappingRule,
   FieldType,
   MappingProfile,
   ProfileMatchResult,
   SelectedSourceTable,
 } from '../types/domain';
-import { getValueAtPath } from './jsonCompareSort';
+import {
+  getSafeOwnValue,
+  getValueAtPath,
+  hasOwnKey,
+  isPlainObject,
+  isUnsafePathSegment,
+} from './jsonCompareSort';
 
 export function createDefaultRule(targetPath: string): FieldMappingRule {
   return {
@@ -107,4 +114,29 @@ export function buildKeyedColumnSlots(fieldPath: string, colSlots: string[]): Ke
       slotIndex,
     };
   });
+}
+
+function isFieldErrorSummary(value: unknown): value is FieldErrorSummary {
+  return (
+    isPlainObject(value) &&
+    typeof value.count === 'number' &&
+    typeof value.sample_message === 'string'
+  );
+}
+
+export function getSafeFieldError(
+  fieldErrorSummary: Record<string, FieldErrorSummary> | undefined,
+  path: string,
+): FieldErrorSummary | undefined {
+  if (!fieldErrorSummary || !isPlainObject(fieldErrorSummary) || !path) {
+    return undefined;
+  }
+  if (path.split('.').some((seg) => isUnsafePathSegment(seg))) {
+    return undefined;
+  }
+  if (!hasOwnKey(fieldErrorSummary, path)) {
+    return undefined;
+  }
+  const value = getSafeOwnValue(fieldErrorSummary, path);
+  return isFieldErrorSummary(value) ? value : undefined;
 }

@@ -4,6 +4,8 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, Field, field_validator
 
+from backend.app.mapping.infer import UNSAFE_PATH_SEGMENTS
+
 FieldType = Literal["string", "number", "boolean", "date"]
 
 
@@ -17,6 +19,9 @@ class TargetFieldDTO(BaseModel):
     @classmethod
     def validate_path(cls, value: str) -> str:
         cleaned = value.strip()
-        if not cleaned or any(not seg.strip() for seg in cleaned.split(".")):
+        segments = [seg.strip() for seg in cleaned.split(".")]
+        if not cleaned or any(not seg for seg in segments):
             raise ValueError("Field path must be a valid dot-separated path.")
+        if any(seg in UNSAFE_PATH_SEGMENTS for seg in segments):
+            raise ValueError("Field path contains an unsafe segment.")
         return cleaned

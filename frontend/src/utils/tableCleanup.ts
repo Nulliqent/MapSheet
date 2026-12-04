@@ -142,8 +142,23 @@ export function updateMergeOverrides(
     }
     return withoutKey;
   }
+  if (typeof action !== 'string' || !VALID_MERGE_OVERRIDE_ACTIONS.has(action)) {
+    return next;
+  }
   setSafeOwnProperty(next, key, action);
   return next;
+}
+
+export function getMergedColumnHeaders(mergedRegions: MergedRegion[]): string[] {
+  return Array.from(
+    new Set(
+      mergedRegions
+        .map((r) => r.column_header)
+        .filter(
+          (h): h is string => typeof h === 'string' && h.length > 0 && !isUnsafePathSegment(h),
+        ),
+    ),
+  );
 }
 
 export function resolveMergeAction(

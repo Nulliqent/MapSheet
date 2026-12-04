@@ -3,6 +3,7 @@ import type {
   FieldMappingRule,
   TargetField,
 } from '../types/domain';
+import { getSafeFieldError } from '../utils/mappingHelpers';
 import { FieldMappingRow } from './FieldMappingRow';
 
 interface FieldMappingTableProps {
@@ -57,7 +58,7 @@ export function FieldMappingTable({
               rule={getRuleForField(field)}
               sourceHeaders={sourceHeaders}
               sampleRecord={sampleRecord}
-              fieldError={fieldErrorSummary[field.path]}
+              fieldError={getSafeFieldError(fieldErrorSummary, field.path)}
               loadingPreview={loadingPreview}
               hasPreview={hasPreview}
               onUpdateRule={onUpdateRule}

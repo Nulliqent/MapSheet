@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { apiClient } from '../api/client';
 import type {
   ExportAction,
@@ -119,12 +119,15 @@ export function usePreviewExports({
     [schema, onSendToJsonCompare, totalRows, tableInputs, exportMode, runExportStep],
   );
 
-  return {
-    exportingAction,
-    exportError,
-    copied,
-    handleDownloadJson,
-    handleCopyJson,
-    handleSendToCompare,
-  };
+  return useMemo(
+    () => ({
+      exportingAction,
+      exportError,
+      copied,
+      handleDownloadJson,
+      handleCopyJson,
+      handleSendToCompare,
+    }),
+    [exportingAction, exportError, copied, handleDownloadJson, handleCopyJson, handleSendToCompare],
+  );
 }

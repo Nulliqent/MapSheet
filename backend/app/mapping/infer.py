@@ -6,6 +6,9 @@ from typing import Any
 ISO_DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}(?:[T ]\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})?)?$")
 
 
+UNSAFE_PATH_SEGMENTS: frozenset[str] = frozenset({"__proto__", "constructor", "prototype"})
+
+
 def _infer_scalar_type(value: Any) -> str:
     if isinstance(value, bool):
         return "boolean"
@@ -14,6 +17,38 @@ def _infer_scalar_type(value: Any) -> str:
     if isinstance(value, str) and ISO_DATE_RE.match(value.strip()):
         return "date"
     return "string"
+
+
+def _validate_sample_key(raw_key: Any) -> str:
+    key_text = str(raw_key).strip()
+    segments = [seg.strip() for seg in key_text.split(".")]
+    if not key_text or any(not seg for seg in segments):
+        raise ValueError("Sample JSON keys must be non-empty.")
+    if any(seg in UNSAFE_PATH_SEGMENTS for seg in segments):
+        raise ValueError("Sample JSON contains an unsafe field path segment.")
+    return key_text
+
+
+def _walk_sample_object(
+    obj: dict[str, Any],
+    prefix: str,
+    fields: list[dict[str, Any]],
+) -> None:
+    for key, value in obj.items():
+        clean_key = _validate_sample_key(key)
+        path = f"{prefix}.{clean_key}" if prefix else clean_key
+        if isinstance(value, dict) and value:
+            _walk_sample_object(value, path, fields)
+        else:
+            is_null = value is None
+            fields.append(
+                {
+                    "path": path,
+                    "type": "string" if is_null else _infer_scalar_type(value),
+                    "required": not is_null,
+                    "default": None,
+                }
+            )
 
 
 def infer_fields_from_sample(sample: Any) -> list[dict[str, Any]]:
@@ -28,22 +63,5 @@ def infer_fields_from_sample(sample: Any) -> list[dict[str, Any]]:
         raise ValueError("Sample JSON must be a non-empty JSON object or array of objects.")
 
     fields: list[dict[str, Any]] = []
-
-    def walk(obj: dict[str, Any], prefix: str = "") -> None:
-        for key, value in obj.items():
-            path = f"{prefix}.{key}" if prefix else str(key)
-            if isinstance(value, dict) and value:
-                walk(value, path)
-            else:
-                is_null = value is None
-                fields.append(
-                    {
-                        "path": path,
-                        "type": "string" if is_null else _infer_scalar_type(value),
-                        "required": not is_null,
-                        "default": None,
-                    }
-                )
-
-    walk(target)
+    _walk_sample_object(target, "", fields)
     return fields

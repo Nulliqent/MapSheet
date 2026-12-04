@@ -7,6 +7,7 @@ import type {
   SelectedSourceTable,
   TargetSchema,
 } from '../types/domain';
+import { validateJsonFile } from '../utils/jsonCompare';
 import {
   buildProfilePayload,
   downloadProfileJson,
@@ -125,6 +126,11 @@ export function ProfileMatchBar({
   const handleImportFile = async (file: File) => {
     setError(null);
     setNotice(null);
+    const fileError = validateJsonFile(file);
+    if (fileError) {
+      setError(fileError);
+      return;
+    }
     try {
       const text = await file.text();
       const payload = parseImportedProfileJson(text, file.name, schema.id);

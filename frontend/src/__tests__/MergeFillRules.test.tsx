@@ -499,5 +499,59 @@ describe('Merge Fill Rules confirmation workflow, overrides & Step 2 gating (#13
     expect(constructorRegionSelect).toBeDisabled();
     expect(onChange).not.toHaveBeenCalled();
   });
+
+  it('validates actions at runtime in updateMergeOverrides, extracts safe headers via getMergedColumnHeaders, and memoizes Step 2 cleanup hooks', async () => {
+    const { getMergedColumnHeaders, updateMergeOverrides } = await import('../utils/tableCleanup');
+    const typeSafeAction = 'invalid_action' as unknown as 'fill';
+    const nextOverrides = updateMergeOverrides({ Region: 'fill' }, 'Category', typeSafeAction);
+    expect(nextOverrides).toEqual({ Region: 'fill' });
+
+    const headers = getMergedColumnHeaders([
+      REGION_A2_A3,
+      REGION_A4_A5,
+      REGION_B2_B3,
+      { ...REGION_A2_A3, id: 'C2:C3', column_header: '__proto__' },
+      { ...REGION_A2_A3, id: 'D2:D3', column_header: '' },
+    ]);
+    expect(headers).toEqual(['Region', 'Category']);
+
+    const { renderHook } = await import('@testing-library/react');
+    const { useTableCleanupRules } = await import('../hooks/useTableCleanupRules');
+    const { useStep2ProfileAutoMatch } = await import('../hooks/useStep2ProfileAutoMatch');
+
+    const noopUpdateTable = vi.fn();
+    const noopHeaderChange = vi.fn();
+    const noopMergeChange = vi.fn();
+    const emptyRegions: MergedRegion[] = [];
+
+    const cleanupHook = renderHook(() =>
+      useTableCleanupRules({
+        focusedTableId: null,
+        focusedTable: null,
+        preview: null,
+        mergedRegions: emptyRegions,
+        maxColumns: 0,
+        updateFocusedTable: noopUpdateTable,
+        onHeaderRowChange: noopHeaderChange,
+      }),
+    );
+    const firstCleanupRef = cleanupHook.result.current;
+    cleanupHook.rerender();
+    expect(cleanupHook.result.current).toBe(firstCleanupRef);
+
+    const autoMatchHook = renderHook(() =>
+      useStep2ProfileAutoMatch({
+        selectedSchemaId: null,
+        focusedTableId: null,
+        isFocusedTableSelected: false,
+        previewHeaders: null,
+        updateFocusedTable: noopUpdateTable,
+        onMergeRulesChange: noopMergeChange,
+      }),
+    );
+    const firstAutoMatchRef = autoMatchHook.result.current;
+    autoMatchHook.rerender();
+    expect(autoMatchHook.result.current).toBe(firstAutoMatchRef);
+  });
 });
 

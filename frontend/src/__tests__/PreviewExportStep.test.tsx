@@ -1,10 +1,11 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import App from '../App';
 import { apiClient } from '../api/client';
 import type {
   SheetPreview,
+  TableTransformInput,
   TargetSchema,
   TransformPreviewResponse,
   UploadedSourceFile,
@@ -366,6 +367,99 @@ describe('Step 4: Preview & Export', () => {
     expect((jsonCode.textContent ?? '').length).toBeLessThanOrEqual(MAX_JSON_PREVIEW_CHARS);
     expect(jsonCode.querySelectorAll('span').length).toBeLessThanOrEqual(MAX_JSON_PREVIEW_TOKENS);
     expect(screen.getByRole('status')).toHaveTextContent(/preview truncated/i);
+  });
+
+  it('tokenizes JSON in single pass without quadratic regex backtracking on truncated escaped-quote strings and memoizes Step 4 hooks', async () => {
+    const { MAX_JSON_PREVIEW_CHARS, tokenizeJson } = await import('../utils/jsonPreview');
+    const { renderHook } = await import('@testing-library/react');
+    const { usePreviewExports } = await import('../hooks/usePreviewExports');
+    const { usePreviewExportState } = await import('../hooks/usePreviewExportState');
+
+    // 1. Round-trip token fidelity across keys with whitespace, escaped strings, numbers, booleans, and null
+    const sample = '{"key" : "a\\"b", "num": -12.5e+2, "ok": true, "bad": false, "none": null}';
+    const tokens = tokenizeJson(sample);
+    expect(tokens.map((t) => t.text).join('')).toBe(sample);
+    expect(tokens.filter((t) => t.type === 'key').map((t) => t.text)).toEqual([
+      '"key"',
+      '"num"',
+      '"ok"',
+      '"bad"',
+      '"none"',
+    ]);
+    expect(tokens.find((t) => t.type === 'number')?.text).toBe('-12.5e+2');
+
+    // 2. Pathological unclosed trailing string with escaped quotes finishes linearly and respects internal maxChars
+    const pathological = `{"text":"${'\\"'.repeat(30_000)}`;
+    const startMs = performance.now();
+    const boundedTokens = tokenizeJson(pathological);
+    const elapsedMs = performance.now() - startMs;
+
+    expect(elapsedMs).toBeLessThan(100);
+    const totalChars = boundedTokens.reduce((sum, tok) => sum + tok.text.length, 0);
+    expect(totalChars).toBeLessThanOrEqual(MAX_JSON_PREVIEW_CHARS);
+    expect(boundedTokens.at(-1)?.type).toBe('string');
+
+    // 3. Hook return objects and handlers remain referentially stable across re-renders
+    const emptyTableInputs: TableTransformInput[] = [];
+    const exportsHook = renderHook(() =>
+      usePreviewExports({
+        schema: SCHEMA,
+        tableInputs: emptyTableInputs,
+        exportMode: 'fallback',
+        pretty: true,
+        totalRows: 0,
+      }),
+    );
+    const firstExportsRef = exportsHook.result.current;
+    exportsHook.rerender();
+    expect(exportsHook.result.current).toBe(firstExportsRef);
+
+    const stableTables = [
+      {
+        id: 'upload-a::US',
+        upload_id: 'upload-a',
+        filename: 'orders_us.xlsx',
+        sheet: 'US',
+        header_row: 1,
+        headers: ['OrderID'],
+        total_rows: 1,
+      },
+    ];
+    const stableMappings = {};
+    mockedApi.previewTransform.mockResolvedValue(PAGE_1_RESPONSE);
+
+    const stateHook = renderHook(() =>
+      usePreviewExportState({
+        schema: SCHEMA,
+        selectedTables: stableTables,
+        tableMappings: stableMappings,
+      }),
+    );
+    await waitFor(() => {
+      expect(stateHook.result.current.preview).not.toBeNull();
+    });
+    const settledStateRef = stateHook.result.current;
+    stateHook.rerender();
+    expect(stateHook.result.current).toBe(settledStateRef);
+
+    const {
+      setPage,
+      setExportMode,
+      setPretty,
+      handleViewModeChange,
+      handleRestoreManualRow,
+      handleRemoveColumnRule,
+    } = settledStateRef;
+    act(() => {
+      setPretty(false);
+    });
+    expect(stateHook.result.current.pretty).toBe(false);
+    expect(stateHook.result.current.setPage).toBe(setPage);
+    expect(stateHook.result.current.setExportMode).toBe(setExportMode);
+    expect(stateHook.result.current.setPretty).toBe(setPretty);
+    expect(stateHook.result.current.handleViewModeChange).toBe(handleViewModeChange);
+    expect(stateHook.result.current.handleRestoreManualRow).toBe(handleRestoreManualRow);
+    expect(stateHook.result.current.handleRemoveColumnRule).toBe(handleRemoveColumnRule);
   });
 });
 

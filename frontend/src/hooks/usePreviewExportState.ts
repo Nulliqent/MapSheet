@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { Dispatch, SetStateAction } from 'react';
 import { apiClient } from '../api/client';
 import type {
@@ -68,27 +68,37 @@ export function usePreviewExportState({
   const [loading, setLoading] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
 
-  const applySettingsUpdate = (
-    updater: (prev: Step4PreviewSettings) => Step4PreviewSettings,
-  ) => {
-    const updateFn = onSettingsChange ?? setLocalSettings;
-    updateFn(updater);
-  };
+  const applySettingsUpdate = useCallback(
+    (updater: (prev: Step4PreviewSettings) => Step4PreviewSettings) => {
+      const updateFn = onSettingsChange ?? setLocalSettings;
+      updateFn(updater);
+    },
+    [onSettingsChange],
+  );
 
-  const setPage = (next: number | ((prev: number) => number)) => {
-    applySettingsUpdate((prev) => ({
-      ...prev,
-      page: typeof next === 'function' ? next(prev.page) : next,
-    }));
-  };
+  const setPage = useCallback(
+    (next: number | ((prev: number) => number)) => {
+      applySettingsUpdate((prev) => ({
+        ...prev,
+        page: typeof next === 'function' ? next(prev.page) : next,
+      }));
+    },
+    [applySettingsUpdate],
+  );
 
-  const setExportMode = (nextMode: ExportMode) => {
-    applySettingsUpdate((prev) => ({ ...prev, exportMode: nextMode }));
-  };
+  const setExportMode = useCallback(
+    (nextMode: ExportMode) => {
+      applySettingsUpdate((prev) => ({ ...prev, exportMode: nextMode }));
+    },
+    [applySettingsUpdate],
+  );
 
-  const setPretty = (nextPretty: boolean) => {
-    applySettingsUpdate((prev) => ({ ...prev, pretty: nextPretty }));
-  };
+  const setPretty = useCallback(
+    (nextPretty: boolean) => {
+      applySettingsUpdate((prev) => ({ ...prev, pretty: nextPretty }));
+    },
+    [applySettingsUpdate],
+  );
 
   const tableInputs: TableTransformInput[] = useMemo(
     () => toTableTransformInputs(selectedTables, tableMappings),
@@ -156,50 +166,81 @@ export function usePreviewExportState({
     onSendToJsonCompare,
   });
 
-  const handleViewModeChange = (nextMode: PreviewViewMode) => {
-    applySettingsUpdate((prev) => ({ ...prev, viewMode: nextMode, page: 1 }));
-  };
+  const handleViewModeChange = useCallback(
+    (nextMode: PreviewViewMode) => {
+      applySettingsUpdate((prev) => ({ ...prev, viewMode: nextMode, page: 1 }));
+    },
+    [applySettingsUpdate],
+  );
 
-  const handleRestoreManualRow = (item: IgnoredRowInfo) => {
-    if (!onSelectedTablesChange) return;
-    onSelectedTablesChange(
-      removeManualRowFromTables(selectedTables, item.table_id, item.row_number),
-    );
-  };
+  const handleRestoreManualRow = useCallback(
+    (item: IgnoredRowInfo) => {
+      if (!onSelectedTablesChange) return;
+      onSelectedTablesChange(
+        removeManualRowFromTables(selectedTables, item.table_id, item.row_number),
+      );
+    },
+    [onSelectedTablesChange, selectedTables],
+  );
 
-  const handleRemoveColumnRule = (item: IgnoredRowInfo) => {
-    if (!onSelectedTablesChange || !item.rule_column) return;
-    onSelectedTablesChange(
-      removeColumnRuleFromTables(
-        selectedTables,
-        item.table_id,
-        item.rule_column,
-        item.rule_value,
-      ),
-    );
-  };
+  const handleRemoveColumnRule = useCallback(
+    (item: IgnoredRowInfo) => {
+      if (!onSelectedTablesChange || !item.rule_column) return;
+      onSelectedTablesChange(
+        removeColumnRuleFromTables(
+          selectedTables,
+          item.table_id,
+          item.rule_column,
+          item.rule_value,
+        ),
+      );
+    },
+    [onSelectedTablesChange, selectedTables],
+  );
 
-  return {
-    page,
-    setPage,
-    viewMode,
-    onlyErrors,
-    exportMode,
-    setExportMode,
-    pretty,
-    setPretty,
-    preview,
-    loading,
-    loadError,
-    ...exportsState,
-    previewJsonRecords,
-    jsonTokens: jsonPreview.tokens,
-    jsonPreviewTruncated: jsonPreview.truncated,
-    jsonPreviewShownChars: jsonPreview.shownChars,
-    jsonPreviewTotalChars: jsonPreview.totalChars,
-    ...metrics,
-    handleViewModeChange,
-    handleRestoreManualRow,
-    handleRemoveColumnRule,
-  };
+  return useMemo(
+    () => ({
+      page,
+      setPage,
+      viewMode,
+      onlyErrors,
+      exportMode,
+      setExportMode,
+      pretty,
+      setPretty,
+      preview,
+      loading,
+      loadError,
+      ...exportsState,
+      previewJsonRecords,
+      jsonTokens: jsonPreview.tokens,
+      jsonPreviewTruncated: jsonPreview.truncated,
+      jsonPreviewShownChars: jsonPreview.shownChars,
+      jsonPreviewTotalChars: jsonPreview.totalChars,
+      ...metrics,
+      handleViewModeChange,
+      handleRestoreManualRow,
+      handleRemoveColumnRule,
+    }),
+    [
+      page,
+      setPage,
+      viewMode,
+      onlyErrors,
+      exportMode,
+      setExportMode,
+      pretty,
+      setPretty,
+      preview,
+      loading,
+      loadError,
+      exportsState,
+      previewJsonRecords,
+      jsonPreview,
+      metrics,
+      handleViewModeChange,
+      handleRestoreManualRow,
+      handleRemoveColumnRule,
+    ],
+  );
 }

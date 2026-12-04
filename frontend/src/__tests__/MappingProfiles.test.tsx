@@ -457,5 +457,115 @@ describe('Mapping Profiles & Auto-Matching in Step 3', () => {
       URL.revokeObjectURL = origRevokeObjectURL;
     }
   });
+
+  it('validates .json file before reading in ProfileMatchBar and enforces strict shape, size, enum, and segment checks in parseImportedProfileJson', async () => {
+    const { MAX_JSON_FILE_BYTES } = await import('../utils/jsonCompare');
+    const { parseImportedProfileJson } = await import('../utils/profileIo');
+
+    // 1. parseImportedProfileJson rejects oversized text, RangeError, non-plain-object, invalid enums, and unsafe shapes
+    expect(() => parseImportedProfileJson('x'.repeat(MAX_JSON_FILE_BYTES + 1), 'p.json', 's1')).toThrow(
+      /20 MB/i,
+    );
+
+    const origParse = JSON.parse;
+    const rangeSpy = vi.spyOn(JSON, 'parse').mockImplementationOnce(() => {
+      throw new RangeError('Maximum call stack size exceeded');
+    });
+    expect(() => parseImportedProfileJson('{}', 'p.json', 's1')).toThrow(/nesting depth/i);
+    rangeSpy.mockRestore();
+    JSON.parse = origParse;
+
+    expect(() => parseImportedProfileJson('[]', 'p.json', 's1')).toThrow(/JSON object/i);
+    expect(() =>
+      parseImportedProfileJson(
+        JSON.stringify({
+          name: 'BadVertical',
+          source_headers: ['SKU'],
+          mappings: [],
+          merge_rules: { default_vertical: 'evil', default_horizontal: 'ignore_row' },
+        }),
+        'p.json',
+        's1',
+      ),
+    ).toThrow(/default_vertical/i);
+
+    expect(() =>
+      parseImportedProfileJson(
+        JSON.stringify({
+          name: 'BadHorizontal',
+          source_headers: ['SKU'],
+          mappings: [],
+          merge_rules: { default_vertical: 'fill', default_horizontal: 'bad' },
+        }),
+        'p.json',
+        's1',
+      ),
+    ).toThrow(/default_horizontal/i);
+
+    expect(() =>
+      parseImportedProfileJson(
+        JSON.stringify({
+          name: 'UnsafePath',
+          source_headers: ['SKU'],
+          mappings: [{ target_path: 'order.__proto__.sku', source_columns: ['SKU'] }],
+        }),
+        'p.json',
+        's1',
+      ),
+    ).toThrow(/target_path/i);
+
+    expect(() =>
+      parseImportedProfileJson(
+        JSON.stringify({
+          name: 'BadMappingShape',
+          source_headers: ['SKU'],
+          mappings: [{ target_path: 'order.sku', source_columns: 'SKU' }],
+        }),
+        'p.json',
+        's1',
+      ),
+    ).toThrow(/source_columns/i);
+
+    expect(() =>
+      parseImportedProfileJson(
+        JSON.stringify({
+          name: 'UnsafeIgnoreRule',
+          source_headers: ['SKU'],
+          mappings: [],
+          column_ignore_rules: [{ column: 'constructor', value: 'x', match_empty: false }],
+        }),
+        'p.json',
+        's1',
+      ),
+    ).toThrow(/column_ignore_rules/i);
+
+    // 2. ProfileMatchBar validates extension and size before calling file.text()
+    mockedApi.matchProfiles.mockResolvedValue([]);
+    const user = userEvent.setup({ applyAccept: false });
+    render(<Harness />);
+    await waitFor(() => {
+      expect(mockedApi.matchProfiles).toHaveBeenCalled();
+    });
+
+    const importInput = screen.getByLabelText(/import mapping profile json/i);
+    const badExtFile = new File(['{}'], 'bad.csv', { type: 'text/csv' });
+    const textSpy = vi.fn(async () => '{}');
+    Object.defineProperty(badExtFile, 'text', { value: textSpy });
+    await user.upload(importInput, badExtFile);
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(/upload a \.json file/i);
+    expect(textSpy).not.toHaveBeenCalled();
+    expect(mockedApi.createProfile).not.toHaveBeenCalled();
+
+    const oversizedFile = new File(['{}'], 'huge.profile.json', { type: 'application/json' });
+    const hugeTextSpy = vi.fn(async () => '{}');
+    Object.defineProperty(oversizedFile, 'size', { value: MAX_JSON_FILE_BYTES + 1 });
+    Object.defineProperty(oversizedFile, 'text', { value: hugeTextSpy });
+    await user.upload(importInput, oversizedFile);
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(/20 MB/i);
+    expect(hugeTextSpy).not.toHaveBeenCalled();
+    expect(mockedApi.createProfile).not.toHaveBeenCalled();
+  });
 });
 

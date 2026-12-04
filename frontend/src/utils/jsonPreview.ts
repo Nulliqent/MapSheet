@@ -179,57 +179,196 @@ export interface JsonToken {
   offset: number;
 }
 
-const JSON_TOKEN_RE =
-  /("(?:\\u[a-fA-F0-9]{4}|\\[^u]|[^\\"])*"(?:\s*:)?|\b(?:true|false|null)\b|-?\d+(?:\.\d*)?(?:[eE][+-]?\d+)?)/g;
+function isDigitCode(code: number): boolean {
+  return code >= 48 && code <= 57;
+}
 
-function pushMatchedJsonToken(
-  raw: string,
-  idx: number,
-  tokens: JsonToken[],
-  maxTokens: number,
-): void {
-  if (!raw.startsWith('"')) {
-    const type: JsonToken['type'] =
-      raw === 'true' || raw === 'false' ? 'boolean' : raw === 'null' ? 'null' : 'number';
-    tokens.push({ type, text: raw, offset: idx });
-    return;
+function isWordCode(code: number): boolean {
+  return (
+    (code >= 65 && code <= 90) ||
+    (code >= 97 && code <= 122) ||
+    (code >= 48 && code <= 57) ||
+    code === 95
+  );
+}
+
+function isWhitespaceCode(code: number): boolean {
+  return code === 32 || code === 9 || code === 10 || code === 13 || code === 11 || code === 12;
+}
+
+function scanStringEnd(text: string, start: number, limit: number): number {
+  let i = start + 1;
+  while (i < limit) {
+    const code = text.charCodeAt(i);
+    if (code === 92) {
+      i += 2;
+      continue;
+    }
+    if (code === 34) {
+      return i + 1;
+    }
+    i += 1;
   }
-  if (!raw.endsWith(':')) {
-    tokens.push({ type: 'string', text: raw, offset: idx });
-    return;
+  return -1;
+}
+
+function skipWhitespaceCodes(text: string, start: number, limit: number): number {
+  let i = start;
+  while (i < limit && isWhitespaceCode(text.charCodeAt(i))) {
+    i += 1;
   }
-  tokens.push({ type: 'key', text: raw.slice(0, -1), offset: idx });
-  if (tokens.length < maxTokens) {
-    tokens.push({ type: 'punct', text: ':', offset: idx + raw.length - 1 });
+  return i;
+}
+
+function scanNumberEnd(text: string, start: number, limit: number): number {
+  let i = text.charCodeAt(start) === 45 ? start + 1 : start;
+  if (i >= limit || !isDigitCode(text.charCodeAt(i))) {
+    return -1;
   }
+  while (i < limit && isDigitCode(text.charCodeAt(i))) {
+    i += 1;
+  }
+  if (i < limit && text.charCodeAt(i) === 46) {
+    i += 1;
+    while (i < limit && isDigitCode(text.charCodeAt(i))) {
+      i += 1;
+    }
+  }
+  if (i < limit && (text.charCodeAt(i) === 101 || text.charCodeAt(i) === 69)) {
+    let exp = i + 1;
+    if (exp < limit && (text.charCodeAt(exp) === 43 || text.charCodeAt(exp) === 45)) {
+      exp += 1;
+    }
+    if (exp < limit && isDigitCode(text.charCodeAt(exp))) {
+      i = exp + 1;
+      while (i < limit && isDigitCode(text.charCodeAt(i))) {
+        i += 1;
+      }
+    }
+  }
+  return i;
+}
+
+const KEYWORD_TOKENS: readonly { word: string; type: 'boolean' | 'null' }[] = [
+  { word: 'true', type: 'boolean' },
+  { word: 'false', type: 'boolean' },
+  { word: 'null', type: 'null' },
+];
+
+function matchKeywordToken(
+  text: string,
+  start: number,
+  limit: number,
+): { type: 'boolean' | 'null'; end: number } | null {
+  if (start > 0 && isWordCode(text.charCodeAt(start - 1))) {
+    return null;
+  }
+  for (const { word, type } of KEYWORD_TOKENS) {
+    const end = start + word.length;
+    if (end <= limit && text.startsWith(word, start)) {
+      if (end === limit || !isWordCode(text.charCodeAt(end))) {
+        return { type, end };
+      }
+    }
+  }
+  return null;
+}
+
+interface TokenScanState {
+  tokens: JsonToken[];
+  punctStart: number;
+  maxTokens: number;
+}
+
+function flushPunctToken(text: string, upTo: number, state: TokenScanState): boolean {
+  if (state.punctStart === -1 || upTo <= state.punctStart) {
+    state.punctStart = -1;
+    return state.tokens.length >= state.maxTokens;
+  }
+  state.tokens.push({
+    type: 'punct',
+    text: text.slice(state.punctStart, upTo),
+    offset: state.punctStart,
+  });
+  state.punctStart = -1;
+  return state.tokens.length >= state.maxTokens;
+}
+
+function consumeQuotedToken(
+  text: string,
+  start: number,
+  limit: number,
+  state: TokenScanState,
+): number {
+  if (flushPunctToken(text, start, state)) return limit;
+  const strEnd = scanStringEnd(text, start, limit);
+  if (strEnd === -1) {
+    state.tokens.push({ type: 'string', text: text.slice(start, limit), offset: start });
+    return limit;
+  }
+  const afterWs = skipWhitespaceCodes(text, strEnd, limit);
+  if (afterWs < limit && text.charCodeAt(afterWs) === 58) {
+    state.tokens.push({ type: 'key', text: text.slice(start, strEnd), offset: start });
+    if (state.tokens.length < state.maxTokens) {
+      state.tokens.push({
+        type: 'punct',
+        text: text.slice(strEnd, afterWs + 1),
+        offset: strEnd,
+      });
+    }
+    return afterWs + 1;
+  }
+  state.tokens.push({ type: 'string', text: text.slice(start, strEnd), offset: start });
+  if (afterWs > strEnd && state.tokens.length < state.maxTokens) {
+    state.punctStart = strEnd;
+  }
+  return afterWs;
 }
 
 export function tokenizeJson(
   jsonText: string,
   maxTokens = Number.POSITIVE_INFINITY,
+  maxChars = MAX_JSON_PREVIEW_CHARS,
 ): JsonToken[] {
-  const tokens: JsonToken[] = [];
-  let lastIndex = 0;
+  if (maxTokens <= 0 || maxChars <= 0 || jsonText.length === 0) {
+    return [];
+  }
+  const text = jsonText.length > maxChars ? sliceUtf16Safe(jsonText, maxChars) : jsonText;
+  const limit = text.length;
+  const state: TokenScanState = { tokens: [], punctStart: -1, maxTokens };
+  let i = 0;
 
-  for (const match of jsonText.matchAll(JSON_TOKEN_RE)) {
-    if (tokens.length >= maxTokens) break;
-    const idx = match.index ?? 0;
-    if (idx > lastIndex) {
-      tokens.push({ type: 'punct', text: jsonText.slice(lastIndex, idx), offset: lastIndex });
-      if (tokens.length >= maxTokens) {
-        lastIndex = idx;
-        break;
-      }
+  while (i < limit && state.tokens.length < maxTokens) {
+    const code = text.charCodeAt(i);
+    if (code === 34) {
+      i = consumeQuotedToken(text, i, limit, state);
+      continue;
     }
-    const raw = match[0];
-    pushMatchedJsonToken(raw, idx, tokens, maxTokens);
-    lastIndex = idx + raw.length;
+    const kw =
+      code === 116 || code === 102 || code === 110
+        ? matchKeywordToken(text, i, limit)
+        : null;
+    if (kw) {
+      if (flushPunctToken(text, i, state)) break;
+      state.tokens.push({ type: kw.type, text: text.slice(i, kw.end), offset: i });
+      i = kw.end;
+      continue;
+    }
+    const numEnd = code === 45 || isDigitCode(code) ? scanNumberEnd(text, i, limit) : -1;
+    if (numEnd !== -1) {
+      if (flushPunctToken(text, i, state)) break;
+      state.tokens.push({ type: 'number', text: text.slice(i, numEnd), offset: i });
+      i = numEnd;
+      continue;
+    }
+    if (state.punctStart === -1) state.punctStart = i;
+    i += 1;
   }
 
-  if (tokens.length < maxTokens && lastIndex < jsonText.length) {
-    tokens.push({ type: 'punct', text: jsonText.slice(lastIndex), offset: lastIndex });
+  if (state.tokens.length < maxTokens) {
+    flushPunctToken(text, limit, state);
   }
-  return tokens;
+  return state.tokens;
 }
 
 export interface TruncatedJsonPreview {
@@ -257,7 +396,7 @@ export function buildTruncatedJsonPreview(
 ): TruncatedJsonPreview {
   const truncatedByChars = preTruncated || fullText.length > maxChars;
   const previewText = fullText.length > maxChars ? sliceAtLineBoundary(fullText, maxChars) : fullText;
-  const tokens = tokenizeJson(previewText, maxTokens + 1);
+  const tokens = tokenizeJson(previewText, maxTokens + 1, maxChars);
   const truncatedByTokens = tokens.length > maxTokens;
   const cappedTokens = truncatedByTokens ? tokens.slice(0, maxTokens) : tokens;
   const shownChars = truncatedByTokens

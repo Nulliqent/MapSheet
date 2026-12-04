@@ -130,3 +130,42 @@ def test_spa_static_serving_and_api_coexistence(tmp_path: Path) -> None:
 
     missing_api_res = client.get("/api/does-not-exist")
     assert missing_api_res.status_code == 404
+
+
+def test_target_schema_and_infer_reject_unsafe_prototype_segments(tmp_path: Path) -> None:
+    import pytest
+    from backend.app.mapping.infer import infer_fields_from_sample
+
+    client = make_client(tmp_path)
+
+    for unsafe_path in ("__proto__", "constructor", "prototype", "order.__proto__.id", "a.constructor.b"):
+        create_res = client.post(
+            "/api/schemas",
+            json={
+                "name": "Unsafe Schema",
+                "fields": [{"path": unsafe_path, "type": "string", "required": True, "default": None}],
+            },
+        )
+        assert create_res.status_code == 422
+
+        transform_res = client.post(
+            "/api/transform/preview",
+            json={
+                "fields": [{"path": unsafe_path, "type": "string", "required": False, "default": None}],
+                "tables": [],
+            },
+        )
+        assert transform_res.status_code == 422
+
+    for bad_sample in (
+        {"__proto__": {"polluted": "yes"}},
+        {"nested": {"constructor": "bad"}},
+        [{"prototype": {"x": 1}}],
+        {"order": {"a.__proto__": "bad"}},
+    ):
+        with pytest.raises(ValueError):
+            infer_fields_from_sample(bad_sample)
+
+        infer_res = client.post("/api/schemas/infer", json={"sample": bad_sample})
+        assert infer_res.status_code == 422
+

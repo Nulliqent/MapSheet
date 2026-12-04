@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { apiClient } from '../api/client';
 import type {
   ColumnGarbageRule,
@@ -24,6 +24,67 @@ function mergeColumnRules(
     }
   }
   return merged;
+}
+
+interface ValidProfileMatchInputs {
+  selectedSchemaId: string;
+  focusedTableId: string;
+  previewHeaders: string[];
+}
+
+function hasValidProfileMatchInputs(inputs: {
+  selectedSchemaId: string | null | undefined;
+  focusedTableId: string | null;
+  previewHeaders: string[] | null;
+}): inputs is ValidProfileMatchInputs {
+  return Boolean(
+    inputs.selectedSchemaId &&
+      inputs.focusedTableId &&
+      inputs.previewHeaders &&
+      inputs.previewHeaders.length > 0 &&
+      typeof apiClient.matchProfiles === 'function',
+  );
+}
+
+interface ApplyMatchedRulesParams {
+  best: ProfileMatchResult | null;
+  focusedTableId: string;
+  isFocusedTableSelected: boolean;
+  appliedTables: Set<string>;
+  updateFocusedTable: (updater: (table: SelectedSourceTable) => SelectedSourceTable) => void;
+  setProfileRulesNotice: (notice: ProfileRulesNotice | null) => void;
+}
+
+function applyMatchedProfileIgnoreRules({
+  best,
+  focusedTableId,
+  isFocusedTableSelected,
+  appliedTables,
+  updateFocusedTable,
+  setProfileRulesNotice,
+}: ApplyMatchedRulesParams): void {
+  if (!best || !isFocusedTableSelected) return;
+  const key = `${focusedTableId}::${best.profile.id}`;
+  if (appliedTables.has(key)) return;
+
+  const savedIgnoreRules = best.profile.column_ignore_rules ?? [];
+  if (savedIgnoreRules.length === 0) return;
+
+  appliedTables.add(key);
+  updateFocusedTable((t) => {
+    const existing = t.ignore_rules ?? createDefaultIgnoreRules();
+    return {
+      ...t,
+      ignore_rules: {
+        ...existing,
+        column_rules: mergeColumnRules(existing.column_rules, savedIgnoreRules),
+      },
+    };
+  });
+  setProfileRulesNotice({
+    profileName: best.profile.name,
+    ruleCount: savedIgnoreRules.length,
+  });
 }
 
 interface UseStep2ProfileAutoMatchOptions {
@@ -53,45 +114,25 @@ export function useStep2ProfileAutoMatch({
   }, [focusedTableId]);
 
   useEffect(() => {
-    if (
-      !selectedSchemaId ||
-      !focusedTableId ||
-      !previewHeaders ||
-      previewHeaders.length === 0 ||
-      typeof apiClient.matchProfiles !== 'function'
-    ) {
+    const inputs = { selectedSchemaId, focusedTableId, previewHeaders };
+    if (!hasValidProfileMatchInputs(inputs)) {
       setMatchedProfile(null);
       return;
     }
     let active = true;
     apiClient
-      .matchProfiles(selectedSchemaId, previewHeaders)
+      .matchProfiles(inputs.selectedSchemaId, inputs.previewHeaders)
       .then((matches) => {
         if (!active) return;
         const best = matches[0] ?? null;
         setMatchedProfile(best);
-        if (!best || !isFocusedTableSelected) return;
-
-        const key = `${focusedTableId}::${best.profile.id}`;
-        if (appliedProfileTablesRef.current.has(key)) return;
-
-        const savedIgnoreRules = best.profile.column_ignore_rules ?? [];
-        if (savedIgnoreRules.length === 0) return;
-
-        appliedProfileTablesRef.current.add(key);
-        updateFocusedTable((t) => {
-          const existing = t.ignore_rules ?? createDefaultIgnoreRules();
-          return {
-            ...t,
-            ignore_rules: {
-              ...existing,
-              column_rules: mergeColumnRules(existing.column_rules, savedIgnoreRules),
-            },
-          };
-        });
-        setProfileRulesNotice({
-          profileName: best.profile.name,
-          ruleCount: savedIgnoreRules.length,
+        applyMatchedProfileIgnoreRules({
+          best,
+          focusedTableId: inputs.focusedTableId,
+          isFocusedTableSelected,
+          appliedTables: appliedProfileTablesRef.current,
+          updateFocusedTable,
+          setProfileRulesNotice,
         });
       })
       .catch(() => {
@@ -115,10 +156,13 @@ export function useStep2ProfileAutoMatch({
     });
   }, [matchedProfile, onMergeRulesChange]);
 
-  return {
-    matchedProfile,
-    profileRulesNotice,
-    setProfileRulesNotice,
-    handleConfirmSuggestedMerges,
-  };
+  return useMemo(
+    () => ({
+      matchedProfile,
+      profileRulesNotice,
+      setProfileRulesNotice,
+      handleConfirmSuggestedMerges,
+    }),
+    [matchedProfile, profileRulesNotice, setProfileRulesNotice, handleConfirmSuggestedMerges],
+  );
 }
