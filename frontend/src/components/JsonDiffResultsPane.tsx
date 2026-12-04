@@ -22,7 +22,7 @@ export function JsonDiffResultsPane({
   return (
     <section
       aria-label="Diff results"
-      className="flex flex-col rounded-md border overflow-hidden"
+      className="flex min-w-0 shrink-0 flex-col rounded-md border overflow-hidden"
       style={{
         backgroundColor: 'var(--ms-surface)',
         borderColor: 'var(--ms-border)',

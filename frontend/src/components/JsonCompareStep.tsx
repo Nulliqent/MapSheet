@@ -49,7 +49,7 @@ export function JsonCompareStep({ controls, editors, results }: JsonCompareStepP
         }
       />
 
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+      <div className="grid shrink-0 grid-cols-1 gap-4 lg:grid-cols-2">
         {EDITOR_PANES.map(({ target, title, badge }) => {
           const pane = target === 'baseline' ? editors.baseline : editors.comparison;
           return (

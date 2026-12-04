@@ -95,33 +95,33 @@ export function FieldDiffList({
   const isTruncated = fieldDiffs.length > boundedDiffs.length;
 
   return (
-    <div>
-      <ul className="space-y-1">
+    <div className="min-w-0">
+      <ul className="min-w-0 space-y-1">
         {keyedDiffs.map(({ key, diff }) => (
           <li
             key={key}
-            className="flex flex-wrap items-baseline gap-2 rounded border px-2.5 py-1 ms-mono text-[11px]"
+            className="flex min-w-0 flex-wrap items-baseline gap-2 rounded border px-2.5 py-1 ms-mono text-[11px]"
             style={{
               backgroundColor: 'var(--ms-ground)',
               borderColor: 'var(--ms-border)',
             }}
           >
             <span
-              className="font-semibold uppercase text-[10px]"
+              className="shrink-0 font-semibold uppercase text-[10px]"
               style={{ color: KIND_COLOR[diff.kind] }}
             >
               {diff.kind}
             </span>
-            <span className="font-semibold" style={{ color: 'var(--ms-fg)' }}>
+            <span className="min-w-0 break-all font-semibold" style={{ color: 'var(--ms-fg)' }}>
               {diff.path}
             </span>
-            <span style={{ color: 'var(--ms-danger)' }}>
+            <span className="min-w-0 break-all" style={{ color: 'var(--ms-danger)' }}>
               {formatDiffValue(diff.before)}
             </span>
-            <span aria-hidden="true" style={{ color: 'var(--ms-fg-muted)' }}>
+            <span aria-hidden="true" className="shrink-0" style={{ color: 'var(--ms-fg-muted)' }}>
               →
             </span>
-            <span style={{ color: 'var(--ms-success)' }}>
+            <span className="min-w-0 break-all" style={{ color: 'var(--ms-success)' }}>
               {formatDiffValue(diff.after)}
             </span>
           </li>

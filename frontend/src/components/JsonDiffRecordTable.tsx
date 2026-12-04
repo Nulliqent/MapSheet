@@ -53,10 +53,13 @@ export function JsonDiffRecordTable({
   const keyedRecords = keyComparedRecords(records);
 
   return (
-    <div>
-      <div className="overflow-x-auto">
+    <div className="min-w-0">
+      <div className="max-h-[540px] overflow-auto">
         <table aria-label="Record Diff Table" className="w-full border-collapse text-left text-xs">
-          <thead>
+          <thead
+            className="sticky top-0 z-10"
+            style={{ backgroundColor: 'var(--ms-surface-subtle)' }}
+          >
             <tr
               className="border-b text-[11px] uppercase tracking-wider"
               style={{
