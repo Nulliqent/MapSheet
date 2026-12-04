@@ -225,6 +225,17 @@ export type PreviewViewMode = 'all' | 'errors' | 'ignored';
 
 export type ExportMode = 'skip_invalid' | 'fallback';
 
+export type ExportAction = 'download' | 'copy' | 'compare';
+
+export type SendToCompareTarget = 'auto' | 'baseline' | 'comparison';
+
+export interface Step4PreviewSettings {
+  page: number;
+  viewMode: PreviewViewMode;
+  exportMode: ExportMode;
+  pretty: boolean;
+}
+
 export interface TransformExportRequest {
   schema_id?: string;
   fields?: TargetField[];

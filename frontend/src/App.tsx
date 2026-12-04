@@ -7,16 +7,20 @@ import { PreviewExportStep } from './components/PreviewExportStep';
 import { TargetSchemaStep } from './components/TargetSchemaStep';
 import { UploadTablesStep } from './components/UploadTablesStep';
 import { useJsonCompareState } from './hooks/useJsonCompareState';
+import { DEFAULT_STEP4_SETTINGS } from './hooks/usePreviewExportState';
 import { countUnconfirmedMerges } from './utils/tableCleanup';
 import type {
   FieldMappingRule,
   SelectedSourceTable,
+  SendToCompareTarget,
+  Step4PreviewSettings,
   TargetSchema,
   ThemeMode,
   UploadedSourceFile,
   WorkspaceStep,
   WorkspaceTool,
 } from './types/domain';
+import type { CompareTarget } from './types/jsonCompare';
 
 const THEME_STORAGE_KEY = 'wrangler-theme';
 
@@ -35,7 +39,9 @@ export default function App() {
   const [uploadedFiles, setUploadedFiles] = useState<UploadedSourceFile[]>([]);
   const [selectedTables, setSelectedTables] = useState<SelectedSourceTable[]>([]);
   const [tableMappings, setTableMappings] = useState<Record<string, FieldMappingRule[]>>({});
+  const [step4Settings, setStep4Settings] = useState<Step4PreviewSettings>(DEFAULT_STEP4_SETTINGS);
   const compareState = useJsonCompareState();
+  const hasBaselineData = compareState.baselineText.trim().length > 0;
 
   const selectedSchema = useMemo(
     () => schemas.find((s) => s.id === selectedSchemaId) ?? null,
@@ -74,7 +80,29 @@ export default function App() {
     setSchemas(next);
     if (selectId !== undefined) {
       setSelectedSchemaId(selectId);
+      setStep4Settings((prev) => ({ ...prev, page: 1 }));
     }
+  };
+
+  const handleSelectSchema = (id: string) => {
+    setSelectedSchemaId(id);
+    setStep4Settings((prev) => ({ ...prev, page: 1 }));
+  };
+
+  const handleStep2TablesChange = (next: SelectedSourceTable[]) => {
+    setSelectedTables(next);
+    setStep4Settings((prev) => ({ ...prev, page: 1 }));
+  };
+
+  const handleSendToJsonCompare = (
+    jsonText: string,
+    target: SendToCompareTarget,
+    filename: string,
+  ) => {
+    const resolvedTarget: CompareTarget =
+      target === 'auto' ? (hasBaselineData ? 'comparison' : 'baseline') : target;
+    compareState.loadPayloadForTarget(resolvedTarget, jsonText, filename);
+    setActiveTool('json-compare');
   };
 
   const hasUnconfirmedMerges = useMemo(
@@ -112,7 +140,7 @@ export default function App() {
               schemas={schemas}
               selectedSchemaId={selectedSchemaId}
               loading={loadingSchemas}
-              onSelectSchema={setSelectedSchemaId}
+              onSelectSchema={handleSelectSchema}
               onSchemasChanged={handleSchemasChanged}
             />
           )}
@@ -123,7 +151,7 @@ export default function App() {
               uploadedFiles={uploadedFiles}
               selectedTables={selectedTables}
               onUploadedFilesChange={setUploadedFiles}
-              onSelectedTablesChange={setSelectedTables}
+              onSelectedTablesChange={handleStep2TablesChange}
             />
           )}
 
@@ -142,8 +170,12 @@ export default function App() {
               schema={selectedSchema}
               selectedTables={selectedTables}
               tableMappings={tableMappings}
+              hasBaselineData={hasBaselineData}
+              step4Settings={step4Settings}
+              onStep4SettingsChange={setStep4Settings}
               onSelectedTablesChange={setSelectedTables}
               onGoToStep={setActiveStep}
+              onSendToJsonCompare={handleSendToJsonCompare}
             />
           )}
         </>

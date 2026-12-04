@@ -66,6 +66,11 @@ export interface JsonCompareState {
   setIgnoreKeyOrder: (ignore: boolean) => void;
   setFilterMode: (mode: CompareFilterMode) => void;
   updateText: (target: CompareTarget, text: string) => void;
+  loadPayloadForTarget: (
+    target: CompareTarget,
+    text: string,
+    filename?: string | null,
+  ) => void;
   clearTarget: (target: CompareTarget) => void;
   formatTarget: (target: CompareTarget) => void;
   minifyTarget: (target: CompareTarget) => void;
@@ -249,6 +254,17 @@ export function useJsonCompareState(): JsonCompareState {
     resetComparisonViewCursor();
   };
 
+  const loadPayloadForTarget = (
+    target: CompareTarget,
+    text: string,
+    filename: string | null = null,
+  ) => {
+    setActionErrorFor(target, null);
+    setFilenameFor(target, filename);
+    setTextFor(target, text);
+    resetComparisonViewCursor();
+  };
+
   const clearTarget = (target: CompareTarget) => {
     setActionErrorFor(target, null);
     setFilenameFor(target, null);
@@ -353,6 +369,7 @@ export function useJsonCompareState(): JsonCompareState {
     setIgnoreKeyOrder,
     setFilterMode,
     updateText,
+    loadPayloadForTarget,
     clearTarget,
     formatTarget: (target) => transformTarget(target, formatJsonText),
     minifyTarget: (target) => transformTarget(target, minifyJsonText),

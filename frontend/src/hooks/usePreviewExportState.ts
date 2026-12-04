@@ -1,12 +1,16 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import type { Dispatch, SetStateAction } from 'react';
 import { apiClient } from '../api/client';
 import type {
+  ExportAction,
   ExportMode,
   FieldMappingRule,
   IgnoredRowInfo,
   PreviewRowMeta,
   PreviewViewMode,
   SelectedSourceTable,
+  SendToCompareTarget,
+  Step4PreviewSettings,
   TableTransformInput,
   TargetSchema,
   TransformPreviewResponse,
@@ -16,30 +20,81 @@ import { createDefaultIgnoreRules } from '../utils/tableCleanup';
 
 const DEFAULT_PAGE_SIZE = 25;
 
+export const DEFAULT_STEP4_SETTINGS: Step4PreviewSettings = {
+  page: 1,
+  viewMode: 'all',
+  exportMode: 'fallback',
+  pretty: true,
+};
+
 interface UsePreviewExportStateOptions {
   schema: TargetSchema | null;
   selectedTables: SelectedSourceTable[];
   tableMappings: Record<string, FieldMappingRule[]>;
+  settings?: Step4PreviewSettings;
+  onSettingsChange?: Dispatch<SetStateAction<Step4PreviewSettings>>;
   onSelectedTablesChange?: (next: SelectedSourceTable[]) => void;
+  onSendToJsonCompare?: (
+    jsonText: string,
+    target: SendToCompareTarget,
+    filename: string,
+  ) => void;
 }
 
 export function usePreviewExportState({
   schema,
   selectedTables,
   tableMappings,
+  settings,
+  onSettingsChange,
   onSelectedTablesChange,
+  onSendToJsonCompare,
 }: UsePreviewExportStateOptions) {
-  const [page, setPage] = useState(1);
-  const [viewMode, setViewMode] = useState<PreviewViewMode>('all');
+  const [localSettings, setLocalSettings] = useState<Step4PreviewSettings>(DEFAULT_STEP4_SETTINGS);
+  const activeSettings = settings ?? localSettings;
+  const { page, viewMode, exportMode, pretty } = activeSettings;
   const onlyErrors = viewMode === 'errors';
-  const [exportMode, setExportMode] = useState<ExportMode>('fallback');
-  const [pretty, setPretty] = useState(true);
+
   const [preview, setPreview] = useState<TransformPreviewResponse | null>(null);
   const [loading, setLoading] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [exportingAction, setExportingAction] = useState<'download' | 'copy' | null>(null);
+  const [exportingAction, setExportingAction] = useState<ExportAction | null>(null);
   const [exportError, setExportError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
+  const copyTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current);
+      }
+    };
+  }, []);
+
+  const applySettingsUpdate = (
+    updater: (prev: Step4PreviewSettings) => Step4PreviewSettings,
+  ) => {
+    if (onSettingsChange) {
+      onSettingsChange(updater);
+    } else {
+      setLocalSettings(updater);
+    }
+  };
+
+  const setPage = (next: number | ((prev: number) => number)) => {
+    applySettingsUpdate((prev) => ({
+      ...prev,
+      page: typeof next === 'function' ? next(prev.page) : next,
+    }));
+  };
+
+  const setExportMode = (nextMode: ExportMode) => {
+    applySettingsUpdate((prev) => ({ ...prev, exportMode: nextMode }));
+  };
+
+  const setPretty = (nextPretty: boolean) => {
+    applySettingsUpdate((prev) => ({ ...prev, pretty: nextPretty }));
+  };
 
   const tableInputs: TableTransformInput[] = useMemo(
     () =>
@@ -115,8 +170,7 @@ export function usePreviewExportState({
   const endIndex = Math.min(filteredTotal, (page - 1) * pageSize + records.length);
 
   const handleViewModeChange = (nextMode: PreviewViewMode) => {
-    setViewMode(nextMode);
-    setPage(1);
+    applySettingsUpdate((prev) => ({ ...prev, viewMode: nextMode, page: 1 }));
   };
 
   const handleRestoreManualRow = (item: IgnoredRowInfo) => {
@@ -200,9 +254,35 @@ export function usePreviewExportState({
       });
       await navigator.clipboard.writeText(result.jsonText);
       setCopied(true);
-      window.setTimeout(() => setCopied(false), 2000);
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current);
+      }
+      copyTimerRef.current = window.setTimeout(() => {
+        setCopied(false);
+        copyTimerRef.current = null;
+      }, 2000);
     } catch (err: unknown) {
       setExportError(err instanceof Error ? err.message : 'Failed to copy JSON to clipboard.');
+    } finally {
+      setExportingAction(null);
+    }
+  };
+
+  const handleSendToCompare = async (target: SendToCompareTarget) => {
+    if (!schema || !onSendToJsonCompare || totalRows === 0) return;
+    setExportingAction('compare');
+    setExportError(null);
+    try {
+      const result = await apiClient.exportTransform({
+        schema_id: schema.id,
+        fields: schema.fields,
+        tables: tableInputs,
+        mode: exportMode,
+        pretty: true,
+      });
+      onSendToJsonCompare(result.jsonText, target, `${slugifyFilename(schema.name)}.json`);
+    } catch (err: unknown) {
+      setExportError(err instanceof Error ? err.message : 'Failed to send JSON to JSON Compare.');
     } finally {
       setExportingAction(null);
     }
@@ -242,5 +322,6 @@ export function usePreviewExportState({
     handleRemoveColumnRule,
     handleDownloadJson,
     handleCopyJson,
+    handleSendToCompare,
   };
 }

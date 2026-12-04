@@ -1,14 +1,12 @@
-import {
-  AlertCircle,
-  Check,
-  CheckCircle2,
-  Copy,
-  Download,
-  EyeOff,
-  Filter,
-  Loader2,
-} from 'lucide-react';
-import type { ExportMode, PreviewViewMode } from '../types/domain';
+import { Check, Copy, Download, EyeOff, Filter, Loader2 } from 'lucide-react';
+import type {
+  ExportAction,
+  ExportMode,
+  PreviewViewMode,
+  SendToCompareTarget,
+} from '../types/domain';
+import { PreviewSummaryCounters } from './PreviewSummaryCounters';
+import { Step4SendToCompareControl } from './Step4SendToCompareControl';
 
 interface PreviewSummaryBarProps {
   totalRows: number;
@@ -18,12 +16,14 @@ interface PreviewSummaryBarProps {
   ignoredCount: number;
   viewMode: PreviewViewMode;
   exportMode: ExportMode;
-  exportingAction: 'download' | 'copy' | null;
+  exportingAction: ExportAction | null;
   copied: boolean;
+  hasBaselineData?: boolean;
   onViewModeChange: (mode: PreviewViewMode) => void;
   onExportModeChange: (mode: ExportMode) => void;
   onCopyJson: () => void;
   onDownloadJson: () => void;
+  onSendToJsonCompare?: (target: SendToCompareTarget) => void;
 }
 
 function segmentStyle(active: boolean, activeColor = 'var(--ms-fg)') {
@@ -43,11 +43,15 @@ export function PreviewSummaryBar({
   exportMode,
   exportingAction,
   copied,
+  hasBaselineData = false,
   onViewModeChange,
   onExportModeChange,
   onCopyJson,
   onDownloadJson,
+  onSendToJsonCompare,
 }: PreviewSummaryBarProps) {
+  const isExporting = exportingAction !== null;
+
   return (
     <section
       aria-label="Validation summary and export controls"
@@ -55,44 +59,13 @@ export function PreviewSummaryBar({
       style={{ backgroundColor: 'var(--ms-surface)', borderColor: 'var(--ms-border)' }}
     >
       <div className="flex flex-wrap items-center gap-3">
-        <div className="flex items-center gap-2 text-xs">
-          <span className="font-semibold" style={{ color: 'var(--ms-fg)' }}>
-            <span className="ms-mono">{totalRows}</span> Output Records
-          </span>
-          <span style={{ color: 'var(--ms-fg-muted)' }}>
-            ({selectedTableCount} Source {selectedTableCount === 1 ? 'Table' : 'Tables'})
-          </span>
-        </div>
-
-        <span
-          className="inline-flex items-center gap-1 rounded px-2 py-0.5 text-xs font-medium ms-mono"
-          style={{ backgroundColor: 'var(--ms-success-soft)', color: 'var(--ms-success)' }}
-        >
-          <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
-          {validRows} valid
-        </span>
-
-        <span
-          className="inline-flex items-center gap-1 rounded px-2 py-0.5 text-xs font-medium ms-mono"
-          style={{
-            backgroundColor: invalidRows > 0 ? 'var(--ms-danger-soft)' : 'var(--ms-surface-subtle)',
-            color: invalidRows > 0 ? 'var(--ms-danger)' : 'var(--ms-fg-muted)',
-          }}
-        >
-          <AlertCircle className="h-3.5 w-3.5" aria-hidden="true" />
-          {invalidRows} invalid
-        </span>
-
-        <span
-          className="inline-flex items-center gap-1 rounded px-2 py-0.5 text-xs font-medium ms-mono"
-          style={{
-            backgroundColor: ignoredCount > 0 ? 'var(--ms-warning-soft)' : 'var(--ms-surface-subtle)',
-            color: ignoredCount > 0 ? 'var(--ms-warning)' : 'var(--ms-fg-muted)',
-          }}
-        >
-          <EyeOff className="h-3.5 w-3.5" aria-hidden="true" />
-          {ignoredCount} ignored
-        </span>
+        <PreviewSummaryCounters
+          totalRows={totalRows}
+          selectedTableCount={selectedTableCount}
+          validRows={validRows}
+          invalidRows={invalidRows}
+          ignoredCount={ignoredCount}
+        />
 
         <div
           role="group"
@@ -161,9 +134,9 @@ export function PreviewSummaryBar({
 
         <button
           type="button"
-          disabled={exportingAction !== null}
+          disabled={isExporting}
           onClick={onCopyJson}
-          className="flex items-center gap-1.5 rounded border px-3 py-1.5 text-xs font-medium transition-colors duration-150 cursor-pointer disabled:opacity-50"
+          className="flex items-center gap-1.5 rounded border px-3 py-1.5 text-xs font-medium transition-colors duration-150 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
           style={{
             borderColor: copied ? 'var(--ms-success)' : 'var(--ms-border-strong)',
             backgroundColor: copied ? 'var(--ms-success-soft)' : 'var(--ms-surface)',
@@ -182,9 +155,9 @@ export function PreviewSummaryBar({
 
         <button
           type="button"
-          disabled={exportingAction !== null}
+          disabled={isExporting}
           onClick={onDownloadJson}
-          className="flex items-center gap-1.5 rounded px-3 py-1.5 text-xs font-semibold transition-colors duration-150 cursor-pointer disabled:opacity-50"
+          className="flex items-center gap-1.5 rounded px-3 py-1.5 text-xs font-semibold transition-colors duration-150 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
           style={{ backgroundColor: 'var(--ms-primary)', color: 'var(--ms-primary-fg)' }}
         >
           {exportingAction === 'download' ? (
@@ -194,6 +167,15 @@ export function PreviewSummaryBar({
           )}
           <span>Download .json</span>
         </button>
+
+        {onSendToJsonCompare && (
+          <Step4SendToCompareControl
+            hasBaselineData={hasBaselineData}
+            disabled={isExporting || totalRows === 0}
+            exportingAction={exportingAction}
+            onSendToCompare={onSendToJsonCompare}
+          />
+        )}
       </div>
     </section>
   );

@@ -8,7 +8,7 @@ Single Docker container in production: FastAPI serves both `/api/*` and the buil
 
 ```mermaid
 flowchart LR
-    Browser["Browser (React + Vite + Tailwind)"]
+    Browser["Browser (React + Vite + Tailwind)<br/>Excel → JSON | JSON Compare (ADR-0004)"]
 
     subgraph Container["Docker Container (FastAPI :8000)"]
         Static["Static Frontend Bundle"]
@@ -60,11 +60,17 @@ flowchart TD
 
 | Layer | Responsibility | Owns | Does Not Own |
 | :--- | :--- | :--- | :--- |
-| **Frontend** (`frontend/`) | 4-step guided UI: Target Schema → Upload & Tables → Map Fields → Preview & Export | UI state, schema/mapping editors, JSON preview, download/copy | `.xlsx` parsing, transform execution, persistence |
-| **API** (`backend/app/api/`) | HTTP endpoints, request/response schemas, static asset serving (`backend/app/main.py`) | Routing, input validation, error formatting | Excel parsing logic, SQL queries |
+| **Frontend** (`frontend/`) | Shared top-shell Tool Switcher hosting the 4-step **Excel → JSON** UI (`Target Schema → Upload & Tables → Map Fields → Preview & Export`), Step 4 → **JSON Compare** handoff, and client-side **JSON Compare** ([ADR-0004](./adr/0004-client-side-json-compare.md)) | In-memory UI state across both tools, schema/mapping editors, JSON preview, Step 4 handoff, client-side JSON parsing/sorting/diffing/exports, download/copy | `.xlsx` parsing, transform execution, backend schema/profile persistence |
+| **API** (`backend/app/api/`) | HTTP endpoints, request/response schemas, static asset serving (`backend/app/main.py`) | Routing, input validation, error formatting | Excel parsing logic, SQL queries, JSON Compare execution |
 | **Excel Engine** (`backend/app/excel/`) | Read `.xlsx` workbooks, list sheets, extract raw rows, merged-cell metadata & header-aligned tables | `openpyxl`/`pandas` integration, merged-region detection, **Merge Fill Rules**, **Row Ignore Rules** & blank-row filtering | Target schema validation, storage |
 | **Mapping Engine** (`backend/app/mapping/`) | Execute **Field Mappings**, run transforms, validate rows, score **Mapping Profiles** | Concat, trim, upper/lowercase, type/date coercion, defaults, overlap scoring | HTTP transport, file I/O |
 | **Storage** (`backend/app/storage/`) | Persist **Target Schemas** & **Mapping Profiles**; manage ephemeral **Source Files** | SQLite schema/auto-init, JSON import/export serialization, 24h TTL cleanup | Business transforms |
+
+### Frontend Tool Boundaries & Step 4 Handoff
+
+- **Shared Top Shell & Lifted Session State (`App.tsx`, `HeaderShell.tsx`)**: A segmented Tool Switcher (`Excel → JSON` | `JSON Compare`) toggles the active workspace. Switching tools hides/shows the 4-step Excel stepper and `Next Step` CTA while preserving all Step 1–4 Excel state (selected **Target Schema**, **Source Files**, **Field Mappings**, and lifted Step 4 preview/export settings) alongside **JSON Compare** inputs and options in browser memory.
+- **Step 4 → JSON Compare Handoff (`PreviewExportStep.tsx`, `PreviewSummaryBar.tsx`, `Step4SendToCompareControl.tsx`, `usePreviewExportState.ts`)**: Clicking **Send to JSON Compare** fetches the complete exported **Output Records** via `POST /api/transform/export` using the active export mode (`fallback` vs. `skip_invalid`), smart-defaults into **Baseline JSON** (A) when empty or **Comparison JSON** (B) when A already holds content (with explicit **Baseline (A)** and **Comparison (B)** overrides), and activates **JSON Compare**.
+- **Client-Side JSON Compare Engine (`utils/jsonCompare*.ts`, `hooks/useJsonCompare*.ts`, `JsonCompareStep.tsx`)**: Pure TypeScript modules handle parsing, 20 MB `.json` upload validation (`FileReader`), wrapper **Array Path** and leaf **Compare Key** discovery, natural numeric-aware sorting, deterministic occurrence-paired duplicate/missing-key alignment, prototype-pollution (`__proto__`, `constructor`, `prototype`) and 64-level depth guards, paginated **Record Diff Table** (50/page) / **Sorted Side-by-Side JSON** views, and **Diff Report JSON** / **Sorted JSON** exports with zero server round-trips.
 
 ## Core API Contracts
 
@@ -84,6 +90,7 @@ flowchart TD
 3. **Ephemeral uploads**: Uploaded `.xlsx` files live in temp storage with 24h TTL cleanup and explicit delete-on-remove; they are never stored in SQLite or Git.
 4. **Git-clean persistence**: SQLite lives in a named Docker volume (`/data/wrangler.db`), auto-initialized on startup; `*.db` is excluded from Git.
 5. **No auth, single container**: Production runs as one container on one port with no login or external database service.
+6. **Client-side ephemeral JSON Compare**: **JSON Compare** executes 100% in browser memory ([ADR-0004](./adr/0004-client-side-json-compare.md)); **Baseline JSON** and **Comparison JSON** payloads and diff results are never sent to backend endpoints or persisted in SQLite, `localStorage`, or `sessionStorage`.
 
 ## Maintaining This Document
 

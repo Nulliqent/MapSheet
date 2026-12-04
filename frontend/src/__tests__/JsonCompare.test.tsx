@@ -3,7 +3,12 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import userEvent from '@testing-library/user-event';
 import App from '../App';
 import { apiClient } from '../api/client';
-import type { SheetPreview, TargetSchema, UploadedSourceFile } from '../types/domain';
+import type {
+  SheetPreview,
+  TargetSchema,
+  TransformPreviewResponse,
+  UploadedSourceFile,
+} from '../types/domain';
 
 vi.mock('../api/client', () => ({
   apiClient: {
@@ -1261,3 +1266,404 @@ describe('JSON Compare: Paginated Record Diff Table, Sorted Side-by-Side JSON & 
     expect(await within(results).findByRole('alert')).toHaveTextContent(/blocked download/i);
   });
 });
+
+const HANDOFF_SCHEMA_PRIMARY: TargetSchema = {
+  id: 'schema-1',
+  name: 'Orders Schema',
+  fields: [
+    { path: 'order.id', type: 'string', required: true, default: null },
+    { path: 'order.amount', type: 'number', required: true, default: null },
+  ],
+  created_at: '2026-12-02T00:00:00Z',
+  updated_at: '2026-12-02T00:00:00Z',
+};
+
+const HANDOFF_SCHEMA_SECONDARY: TargetSchema = {
+  id: 'schema-2',
+  name: 'Unified Orders',
+  fields: [
+    { path: 'order.id', type: 'string', required: true, default: null },
+    { path: 'order.amount', type: 'number', required: true, default: null },
+  ],
+  created_at: '2026-12-02T00:00:00Z',
+  updated_at: '2026-12-02T00:00:00Z',
+};
+
+const HANDOFF_PREVIEW_ORDERS: SheetPreview = {
+  upload_id: 'upload-a',
+  sheet: 'Orders',
+  header_row: 1,
+  headers: ['OrderID', 'Total'],
+  raw_rows: [
+    { row_number: 1, cells: ['OrderID', 'Total'] },
+    { row_number: 2, cells: ['ORD-1', '100'] },
+    { row_number: 3, cells: ['ORD-2', 'bad'] },
+  ],
+  total_rows: 2,
+};
+
+const HANDOFF_PREVIEW_RESPONSE: TransformPreviewResponse = {
+  records: [
+    { order: { id: 'ORD-1', amount: 100 } },
+    { order: { id: 'ORD-2', amount: null } },
+  ],
+  row_meta: [
+    {
+      table_id: 'upload-a::Orders',
+      upload_id: 'upload-a',
+      source_file: 'orders.xlsx',
+      sheet: 'Orders',
+      row_number: 2,
+      is_valid: true,
+      errors: [],
+    },
+    {
+      table_id: 'upload-a::Orders',
+      upload_id: 'upload-a',
+      source_file: 'orders.xlsx',
+      sheet: 'Orders',
+      row_number: 3,
+      is_valid: false,
+      errors: [
+        {
+          table_id: 'upload-a::Orders',
+          upload_id: 'upload-a',
+          source_file: 'orders.xlsx',
+          sheet: 'Orders',
+          row_number: 3,
+          target_path: 'order.amount',
+          message: "Could not coerce 'bad' to number.",
+          raw_value: 'bad',
+        },
+      ],
+    },
+  ],
+  total_rows: 2,
+  valid_rows: 1,
+  invalid_rows: 1,
+  filtered_total: 2,
+  page: 1,
+  page_size: 25,
+  errors: [
+    {
+      table_id: 'upload-a::Orders',
+      upload_id: 'upload-a',
+      source_file: 'orders.xlsx',
+      sheet: 'Orders',
+      row_number: 3,
+      target_path: 'order.amount',
+      message: "Could not coerce 'bad' to number.",
+      raw_value: 'bad',
+    },
+  ],
+  field_error_summary: {
+    'order.amount': {
+      count: 1,
+      sample_raw_value: 'bad',
+      sample_message: "Could not coerce 'bad' to number.",
+    },
+  },
+};
+
+describe('Excel Step 4 → JSON Compare handoff (#21)', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    localStorage.clear();
+    sessionStorage.clear();
+    document.documentElement.removeAttribute('data-theme');
+    mockedApi.listSchemas.mockResolvedValue([HANDOFF_SCHEMA_PRIMARY, HANDOFF_SCHEMA_SECONDARY]);
+    mockedApi.uploadSourceFile.mockResolvedValue(FILE_A);
+    mockedApi.previewSheet.mockResolvedValue(HANDOFF_PREVIEW_ORDERS);
+    mockedApi.matchProfiles.mockResolvedValue([]);
+    mockedApi.listProfiles.mockResolvedValue([]);
+    mockedApi.previewTransform.mockResolvedValue(HANDOFF_PREVIEW_RESPONSE);
+    mockedApi.exportTransform.mockImplementation(async (req) => {
+      const records =
+        req.mode === 'skip_invalid'
+          ? [{ order: { id: 'ORD-1', amount: 100 } }]
+          : HANDOFF_PREVIEW_RESPONSE.records;
+      return {
+        jsonText: JSON.stringify(records, null, 2),
+        totalRecords: records.length,
+        skippedRows: req.mode === 'skip_invalid' ? 1 : 0,
+        ignoredRows: 0,
+      };
+    });
+  });
+
+  async function setupWorkflowThroughStep4(
+    user: ReturnType<typeof userEvent.setup>,
+    options?: { selectSecondarySchema?: boolean; configureStep3Mapping?: boolean },
+  ) {
+    render(<App />);
+    await screen.findByDisplayValue('Orders Schema');
+
+    if (options?.selectSecondarySchema) {
+      await user.click(screen.getByRole('button', { name: /^unified orders/i }));
+      await screen.findByDisplayValue('Unified Orders');
+    }
+
+    await user.click(screen.getByRole('button', { name: /2\. upload & tables/i }));
+    const xlsxInput = screen.getByLabelText(/upload \.xlsx source files/i);
+    await user.upload(
+      xlsxInput,
+      new File(['xlsx'], 'orders.xlsx', {
+        type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      }),
+    );
+    await screen.findByText('orders.xlsx');
+
+    if (options?.configureStep3Mapping) {
+      await user.click(screen.getByRole('button', { name: /3\. map fields/i }));
+      await user.selectOptions(screen.getByLabelText(/source column 1 for order\.id/i), 'OrderID');
+      await user.selectOptions(screen.getByLabelText(/casing for order\.id/i), 'upper');
+    }
+
+    await user.click(screen.getByRole('button', { name: /4\. preview & export/i }));
+  }
+
+  it('smart-defaults to Baseline JSON (A) when empty, Comparison JSON (B) when A has data, forwards active export mode, and runs Compare Key diff', async () => {
+    const user = userEvent.setup();
+    await setupWorkflowThroughStep4(user);
+    await screen.findByText('ORD-1');
+
+    // First handoff: Baseline JSON (A) is empty -> smart default populates A with fallback mode
+    const sendBtn = screen.getByRole('button', { name: /^send to json compare$/i });
+    expect(sendBtn).toBeEnabled();
+    expect(sendBtn).toHaveTextContent('→ A');
+
+    await user.click(sendBtn);
+
+    await waitFor(() => {
+      expect(mockedApi.exportTransform).toHaveBeenCalledWith(
+        expect.objectContaining({
+          schema_id: 'schema-1',
+          mode: 'fallback',
+        }),
+      );
+    });
+
+    const switcher = screen.getByRole('group', { name: /tool switcher/i });
+    expect(within(switcher).getByRole('button', { name: /json compare/i })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    expect(screen.queryByRole('navigation', { name: /workflow steps/i })).not.toBeInTheDocument();
+
+    const expectedFallbackJson = JSON.stringify(HANDOFF_PREVIEW_RESPONSE.records, null, 2);
+    expect(screen.getByLabelText(/baseline json/i)).toHaveValue(expectedFallbackJson);
+    expect(screen.getByLabelText(/comparison json/i)).toHaveValue('');
+    expect(within(screen.getByTestId('baseline-editor-pane')).getByText('orders-schema.json')).toBeInTheDocument();
+
+    // Return to Excel → JSON Step 4, switch export mode to skip_invalid -> smart default now populates B
+    await user.click(within(switcher).getByRole('button', { name: /excel → json/i }));
+    await screen.findByText('ORD-1');
+    await user.click(screen.getByRole('button', { name: /skip invalid rows/i }));
+
+    const sendBtnSecond = screen.getByRole('button', { name: /^send to json compare$/i });
+    expect(sendBtnSecond).toHaveTextContent('→ B');
+
+    await user.click(sendBtnSecond);
+
+    await waitFor(() => {
+      expect(mockedApi.exportTransform).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          schema_id: 'schema-1',
+          mode: 'skip_invalid',
+        }),
+      );
+    });
+
+    const expectedSkipInvalidJson = JSON.stringify([{ order: { id: 'ORD-1', amount: 100 } }], null, 2);
+    expect(screen.getByLabelText(/baseline json/i)).toHaveValue(expectedFallbackJson);
+    expect(screen.getByLabelText(/comparison json/i)).toHaveValue(expectedSkipInvalidJson);
+
+    // JSON Compare immediately diffs both exports via Compare Key
+    await user.selectOptions(screen.getByLabelText(/compare key/i), 'order.id');
+    const summary = screen.getByRole('region', { name: /comparison summary/i });
+    expect(within(summary).getByText(/1\s+same/i)).toBeInTheDocument();
+    expect(within(summary).getByText(/1\s+removed/i)).toBeInTheDocument();
+  });
+
+  it('treats whitespace-only Baseline JSON as empty for smart default and supports explicit Baseline (A) and Comparison (B) buttons', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+    await screen.findByDisplayValue('Orders Schema');
+
+    // Put whitespace-only text in Baseline JSON first
+    await user.click(screen.getByRole('button', { name: /json compare/i }));
+    await user.click(screen.getByLabelText(/baseline json/i));
+    await user.paste('   \n  ');
+
+    // Complete Steps 1-4 in Excel → JSON
+    await user.click(screen.getByRole('button', { name: /excel → json/i }));
+    await user.click(screen.getByRole('button', { name: /2\. upload & tables/i }));
+    await user.upload(
+      screen.getByLabelText(/upload \.xlsx source files/i),
+      new File(['xlsx'], 'orders.xlsx', {
+        type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      }),
+    );
+    await screen.findByText('orders.xlsx');
+    await user.click(screen.getByRole('button', { name: /4\. preview & export/i }));
+    await screen.findByText('ORD-1');
+
+    // Explicit Comparison (B) loads directly into Comparison JSON (B) even when A is empty/whitespace
+    const explicitB = screen.getByRole('button', { name: /send directly to comparison \(b\)/i });
+    await user.click(explicitB);
+
+    await waitFor(() => {
+      expect(screen.getByLabelText(/comparison json/i)).toHaveValue(
+        JSON.stringify(HANDOFF_PREVIEW_RESPONSE.records, null, 2),
+      );
+    });
+    expect(screen.getByLabelText(/baseline json/i)).toHaveValue('   \n  ');
+
+    // Return to Step 4: smart default still targets A because A is whitespace-only
+    await user.click(screen.getByRole('button', { name: /excel → json/i }));
+    await screen.findByText('ORD-1');
+    expect(screen.getByRole('button', { name: /^send to json compare$/i })).toHaveTextContent('→ A');
+
+    // Smart default populates A (leaving B intact)
+    await user.click(screen.getByRole('button', { name: /^send to json compare$/i }));
+    await waitFor(() => {
+      expect(screen.getByLabelText(/baseline json/i)).toHaveValue(
+        JSON.stringify(HANDOFF_PREVIEW_RESPONSE.records, null, 2),
+      );
+    });
+
+    // Return to Step 4 in skip_invalid mode and explicitly overwrite Baseline (A) instead of B
+    await user.click(screen.getByRole('button', { name: /excel → json/i }));
+    await screen.findByText('ORD-1');
+    await user.click(screen.getByRole('button', { name: /skip invalid rows/i }));
+    await user.click(screen.getByRole('button', { name: /send directly to baseline \(a\)/i }));
+
+    await waitFor(() => {
+      expect(screen.getByLabelText(/baseline json/i)).toHaveValue(
+        JSON.stringify([{ order: { id: 'ORD-1', amount: 100 } }], null, 2),
+      );
+    });
+    expect(screen.getByLabelText(/comparison json/i)).toHaveValue(
+      JSON.stringify(HANDOFF_PREVIEW_RESPONSE.records, null, 2),
+    );
+  });
+
+  it('disables Send to JSON Compare controls when totalRows === 0 or while exportingAction !== null, and surfaces export errors cleanly', async () => {
+    // 1. totalRows === 0 disables all Send to JSON Compare controls
+    mockedApi.previewTransform.mockResolvedValueOnce({
+      records: [],
+      row_meta: [],
+      total_rows: 0,
+      valid_rows: 0,
+      invalid_rows: 0,
+      filtered_total: 0,
+      page: 1,
+      page_size: 25,
+      errors: [],
+      field_error_summary: {},
+    });
+
+    const user = userEvent.setup();
+    await setupWorkflowThroughStep4(user);
+    await screen.findByText(/no output records produced/i);
+
+    expect(screen.getByRole('button', { name: /^send to json compare$/i })).toBeDisabled();
+    expect(screen.getByRole('button', { name: /send directly to baseline \(a\)/i })).toBeDisabled();
+    expect(
+      screen.getByRole('button', { name: /send directly to comparison \(b\)/i }),
+    ).toBeDisabled();
+
+    // 2. When totalRows > 0 and exportTransform is pending, all export/compare controls are disabled; errors stay in Step 4
+    mockedApi.previewTransform.mockResolvedValue(HANDOFF_PREVIEW_RESPONSE);
+    await user.click(screen.getByRole('button', { name: /2\. upload & tables/i }));
+    await user.click(screen.getByRole('button', { name: /4\. preview & export/i }));
+    await screen.findByText('ORD-1');
+
+    let rejectExport!: (reason?: unknown) => void;
+    mockedApi.exportTransform.mockImplementationOnce(
+      () =>
+        new Promise((_resolve, reject) => {
+          rejectExport = reject;
+        }),
+    );
+
+    const sendBtn = screen.getByRole('button', { name: /^send to json compare$/i });
+    await user.click(sendBtn);
+
+    expect(sendBtn).toBeDisabled();
+    expect(screen.getByRole('button', { name: /send directly to baseline \(a\)/i })).toBeDisabled();
+    expect(
+      screen.getByRole('button', { name: /send directly to comparison \(b\)/i }),
+    ).toBeDisabled();
+    expect(screen.getByRole('button', { name: /copy to clipboard/i })).toBeDisabled();
+    expect(screen.getByRole('button', { name: /download \.json/i })).toBeDisabled();
+
+    rejectExport(new Error('Export service unavailable'));
+
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent(/export service unavailable/i);
+    expect(
+      within(screen.getByRole('group', { name: /tool switcher/i })).getByRole('button', {
+        name: /excel → json/i,
+      }),
+    ).toHaveAttribute('aria-pressed', 'true');
+    expect(sendBtn).toBeEnabled();
+  });
+
+  it('preserves full Step 1–4 Excel state (Target Schema, Source Files, Field Mappings, and Step 4 settings) when returning from JSON Compare after handoff', async () => {
+    const user = userEvent.setup();
+    await setupWorkflowThroughStep4(user, {
+      selectSecondarySchema: true,
+      configureStep3Mapping: true,
+    });
+    await screen.findByText('ORD-1');
+
+    // Configure Step 4 settings before handoff
+    await user.click(screen.getByRole('button', { name: /skip invalid rows/i }));
+    await user.click(screen.getByRole('button', { name: /^minified$/i }));
+    await user.click(screen.getByRole('button', { name: /invalid rows only/i }));
+
+    await user.click(screen.getByRole('button', { name: /^send to json compare$/i }));
+    await waitFor(() => {
+      expect(screen.getByLabelText(/baseline json/i)).toHaveValue(
+        JSON.stringify([{ order: { id: 'ORD-1', amount: 100 } }], null, 2),
+      );
+    });
+    expect(
+      within(screen.getByTestId('baseline-editor-pane')).getByText('unified-orders.json'),
+    ).toBeInTheDocument();
+
+    // Return to Excel → JSON via Tool Switcher
+    const switcher = screen.getByRole('group', { name: /tool switcher/i });
+    await user.click(within(switcher).getByRole('button', { name: /excel → json/i }));
+
+    // Step 4 settings remain preserved
+    expect(screen.getByRole('button', { name: /skip invalid rows/i })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    expect(screen.getByRole('button', { name: /^minified$/i })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    expect(screen.getByRole('button', { name: /invalid rows only/i })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+
+    // Step 3 Field Mappings remain preserved
+    await user.click(screen.getByRole('button', { name: /3\. map fields/i }));
+    expect(screen.getByLabelText(/source column 1 for order\.id/i)).toHaveValue('OrderID');
+    expect(screen.getByLabelText(/casing for order\.id/i)).toHaveValue('upper');
+
+    // Step 2 Source Files and checked Source Tables remain preserved
+    await user.click(screen.getByRole('button', { name: /2\. upload & tables/i }));
+    expect(screen.getByText('orders.xlsx')).toBeInTheDocument();
+    expect(screen.getByRole('checkbox', { name: /include orders from orders\.xlsx/i })).toBeChecked();
+
+    // Step 1 selected Target Schema remains preserved
+    await user.click(screen.getByRole('button', { name: /1\. target schema/i }));
+    expect(screen.getByDisplayValue('Unified Orders')).toBeInTheDocument();
+  });
+});
+
