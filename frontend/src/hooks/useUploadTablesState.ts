@@ -115,6 +115,13 @@ export function useUploadTablesState({
     focusedRef.current = sheetPreview.focused;
   }, [sheetPreview.focused]);
   const getFocused = useCallback(() => focusedRef.current, []);
+  const commitFocused = useCallback(
+    (next: FocusedSheet | null) => {
+      focusedRef.current = next;
+      setFocused(next);
+    },
+    [setFocused],
+  );
 
   const fileActions = useUploadFileActions({
     getUploadedFiles,
@@ -122,7 +129,7 @@ export function useUploadTablesState({
     getFocused,
     onUploadedFilesChange: commitUploadedFiles,
     commitSelectedTables,
-    onFocusedChange: setFocused,
+    onFocusedChange: commitFocused,
     onSeedFocusPreview: seedPreview,
     onClearPreview: clearPreview,
     onResetLoadedSheetKey: resetLoadedSheetKey,

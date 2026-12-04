@@ -1,5 +1,5 @@
 import { afterEach, describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import App from '../App';
 import { apiClient } from '../api/client';
@@ -275,6 +275,38 @@ describe('Multi-file auto-selection (Step 2) and Output Scope (Step 4)', () => {
     await waitFor(() => expect(screen.queryByText('orders_us.xlsx')).not.toBeInTheDocument());
     expect(screen.getByText('orders_eu.xlsx')).toBeInTheDocument();
     expect(checkbox('EU', 'orders_eu\\.xlsx')).toBeChecked();
+  });
+
+  it('keeps the new file selected and focused when a pending removal resolves before the batch commits', async () => {
+    const user = userEvent.setup();
+    const input = await openStep2(user);
+    await user.upload(input, xlsx('orders_us.xlsx'));
+    await screen.findByText('orders_us.xlsx');
+    await waitFor(() => expect(checkbox('US', 'orders_us\\.xlsx')).toBeChecked());
+
+    mockedApi.previewSheet.mockImplementation(async (uploadId: string) => {
+      const file = Object.values(files).find((f) => f.upload_id === uploadId)!;
+      return previewFor(file, file === FILE_B ? { headers: ['EUHeader'] } : {});
+    });
+    let releaseUpload: (f: UploadedSourceFile) => void = () => {};
+    mockedApi.uploadSourceFile.mockImplementationOnce(
+      () => new Promise<UploadedSourceFile>((resolve) => (releaseUpload = resolve)),
+    );
+    let releaseDelete: () => void = () => {};
+    mockedApi.deleteSourceFile.mockImplementationOnce(
+      () => new Promise<void>((resolve) => (releaseDelete = resolve)),
+    );
+    await user.upload(screen.getByLabelText(/upload \.xlsx source files/i), xlsx('orders_eu.xlsx'));
+    await user.click(screen.getByRole('button', { name: /remove orders_us\.xlsx/i }));
+
+    await act(async () => {
+      releaseUpload(FILE_B);
+      releaseDelete();
+    });
+
+    await waitFor(() => expect(checkbox('EU', 'orders_eu\\.xlsx')).toBeChecked());
+    await waitFor(() => expect(screen.queryByText('orders_us.xlsx')).not.toBeInTheDocument());
+    expect(within(await screen.findByTestId('extracted-headers')).getByText('EUHeader')).toBeInTheDocument();
   });
 
   it('does not select the focus file when its preview fails, so merges are never unseen', async () => {
