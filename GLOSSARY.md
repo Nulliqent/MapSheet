@@ -36,6 +36,10 @@ _Avoid_: Unmerge setting, merge propagation, fill-down toggle
 A single JSON object produced by applying a **Mapping Profile** to one non-ignored row of a **Source Table**; the final export is a JSON array of **Output Records** combined across all selected **Source Tables**.
 _Avoid_: Row, item, result object
 
+**Output Scope**:
+The Step 4 selector that limits which selected **Source Tables** feed the preview, validation, ignored-row audit, **Output Records**, copy, download, and Send to **JSON Compare**: all selected (combined), one **Source File**, or one **Source Table** of a multi-sheet **Source File**. Session-only; falls back to all selected when its target is removed.
+_Avoid_: Filter, export target, view mode
+
 **JSON Compare**:
 The client-side comparison tool inside Wrangler that sorts and diffs two JSON payloads (**Baseline JSON** and **Comparison JSON**), accessible alongside the Excel-to-JSON workflow via the shared top-shell tool switcher.
 _Avoid_: JSON Studio, Diff Viewer, JSON Tool

@@ -223,6 +223,8 @@ export interface ProfileMatchResult {
 
 export type PreviewViewMode = 'all' | 'errors' | 'ignored';
 
+export type OutputScope = 'all' | `file:${string}` | `table:${string}`;
+
 export type ExportMode = 'skip_invalid' | 'fallback';
 
 export type ExportAction = 'download' | 'copy' | 'compare';
@@ -232,6 +234,7 @@ export type SendToCompareTarget = 'auto' | 'baseline' | 'comparison';
 export interface Step4PreviewSettings {
   page: number;
   viewMode: PreviewViewMode;
+  scope: OutputScope;
   exportMode: ExportMode;
   pretty: boolean;
 }

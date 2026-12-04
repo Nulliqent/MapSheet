@@ -96,9 +96,9 @@ describe('Step 2: Upload & Tables', () => {
     mockedApi.uploadSourceFile
       .mockResolvedValueOnce(FILE_A)
       .mockResolvedValueOnce(FILE_B);
-    mockedApi.previewSheet
-      .mockResolvedValueOnce(PREVIEW_CATALOG_R1)
-      .mockResolvedValueOnce(PREVIEW_Q4);
+    mockedApi.previewSheet.mockImplementation(async (uploadId: string) =>
+      uploadId === 'upload-b' ? PREVIEW_Q4 : PREVIEW_CATALOG_R1,
+    );
 
     const user = userEvent.setup();
     await goToStep2(user);
@@ -124,10 +124,15 @@ describe('Step 2: Upload & Tables', () => {
     const catalogCheckbox = screen.getByRole('checkbox', { name: /include catalog from vendor_a\.xlsx/i });
     expect(catalogCheckbox).toBeChecked();
 
-    // Toggle a worksheet from the second file
+    // First sheet of the second file is auto-selected too; secondary sheets are not
     const q4Checkbox = screen.getByRole('checkbox', { name: /include q4 pricing from vendor_b\.xlsx/i });
-    await user.click(q4Checkbox);
-    expect(q4Checkbox).toBeChecked();
+    await waitFor(() => expect(q4Checkbox).toBeChecked());
+    const archiveCheckbox = screen.getByRole('checkbox', { name: /include archive from vendor_a\.xlsx/i });
+    expect(archiveCheckbox).not.toBeChecked();
+
+    // Toggle a secondary worksheet on
+    await user.click(archiveCheckbox);
+    expect(archiveCheckbox).toBeChecked();
 
     // Navigate away to Step 1 and back to Step 2 — uploaded files & selections persist
     await user.click(screen.getByRole('button', { name: /1\. target schema/i }));
@@ -137,6 +142,7 @@ describe('Step 2: Upload & Tables', () => {
     expect(screen.getByText('vendor_a.xlsx')).toBeInTheDocument();
     expect(screen.getByText('vendor_b.xlsx')).toBeInTheDocument();
     expect(screen.getByRole('checkbox', { name: /include q4 pricing from vendor_b\.xlsx/i })).toBeChecked();
+    expect(screen.getByRole('checkbox', { name: /include archive from vendor_a\.xlsx/i })).toBeChecked();
   });
 
   it('rejects non-.xlsx files with a clear validation error without uploading them', async () => {

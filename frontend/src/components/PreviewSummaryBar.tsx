@@ -2,9 +2,12 @@ import { Check, Copy, Download, EyeOff, Filter, Loader2 } from 'lucide-react';
 import type {
   ExportAction,
   ExportMode,
+  OutputScope,
   PreviewViewMode,
   SendToCompareTarget,
 } from '../types/domain';
+import type { OutputScopeOptions } from '../utils/outputScope';
+import { OutputScopeSelect } from './OutputScopeSelect';
 import { PreviewSummaryCounters } from './PreviewSummaryCounters';
 import { Step4SendToCompareControl } from './Step4SendToCompareControl';
 
@@ -15,11 +18,14 @@ interface PreviewSummaryBarProps {
   invalidRows: number;
   ignoredCount: number;
   viewMode: PreviewViewMode;
+  scope: OutputScope;
+  scopeOptions: OutputScopeOptions;
   exportMode: ExportMode;
   exportingAction: ExportAction | null;
   copied: boolean;
   hasBaselineData?: boolean;
   onViewModeChange: (mode: PreviewViewMode) => void;
+  onScopeChange: (scope: OutputScope) => void;
   onExportModeChange: (mode: ExportMode) => void;
   onCopyJson: () => void;
   onDownloadJson: () => void;
@@ -40,11 +46,14 @@ export function PreviewSummaryBar({
   invalidRows,
   ignoredCount,
   viewMode,
+  scope,
+  scopeOptions,
   exportMode,
   exportingAction,
   copied,
   hasBaselineData = false,
   onViewModeChange,
+  onScopeChange,
   onExportModeChange,
   onCopyJson,
   onDownloadJson,
@@ -106,6 +115,13 @@ export function PreviewSummaryBar({
       </div>
 
       <div className="flex flex-wrap items-center gap-2">
+        <OutputScopeSelect
+          scope={scope}
+          options={scopeOptions}
+          disabled={isExporting}
+          onScopeChange={onScopeChange}
+        />
+
         <div
           role="group"
           aria-label="Invalid row export mode"

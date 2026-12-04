@@ -12,7 +12,7 @@ import {
   createInitialTableEntry,
   MAX_XLSX_UPLOAD_BYTES,
   partitionXlsxUploads,
-  resolvePostUploadSelection,
+  resolveBatchSelection,
 } from '../utils/uploadTables';
 
 describe('Round 5 schemaIo & useTargetSchemaEditor hardening', () => {
@@ -88,7 +88,7 @@ describe('Round 5 uploadTables & useSheetPreview memoization', () => {
     expect(partitionXlsxUploads([ok, big]).errorMessage).toMatch(/25 MiB/);
   });
 
-  it('createInitialTableEntry and resolvePostUploadSelection build initial table and focus', () => {
+  it('createInitialTableEntry and resolveBatchSelection append first sheets and focus the first new file', () => {
     const uploaded: UploadedSourceFile = {
       upload_id: 'u1',
       filename: 'vendor.xlsx',
@@ -98,12 +98,23 @@ describe('Round 5 uploadTables & useSheetPreview memoization', () => {
     expect(entry.id).toBe('u1::Sheet1');
     expect(entry.total_rows).toBe(10);
 
-    const sel = resolvePostUploadSelection([uploaded], false, false);
-    expect(sel.initialTable?.id).toBe('u1::Sheet1');
+    const previews = new Map([
+      ['u1::Sheet1', { upload_id: 'u1', sheet: 'Sheet1', header_row: 1, headers: ['A'], raw_rows: [], total_rows: 10 }],
+    ]);
+    const sel = resolveBatchSelection({ uploaded: [uploaded], existingTables: [], previews });
+    expect(sel.nextTables.map((t) => t.id)).toEqual(['u1::Sheet1']);
     expect(sel.nextFocus?.sheet).toBe('Sheet1');
-    expect(resolvePostUploadSelection([uploaded], true, true)).toEqual({
-      initialTable: null,
+
+    const again = resolveBatchSelection({
+      uploaded: [uploaded],
+      existingTables: sel.nextTables,
+      previews,
+    });
+    expect(again.nextTables).toEqual(sel.nextTables);
+    expect(resolveBatchSelection({ uploaded: [uploaded], existingTables: [], previews: new Map() })).toMatchObject({
+      nextTables: [],
       nextFocus: null,
+      unselectedFilenames: ['vendor.xlsx'],
     });
   });
 

@@ -136,6 +136,15 @@ export function useSheetPreview({
     [focused, loadPreview, preview?.header_row],
   );
 
+  /** Adopts an already-fetched preview for `target`, so focusing it does not refetch. */
+  const seedPreview = useCallback((target: FocusedSheet, data: SheetPreview) => {
+    loadedSheetKeyRef.current = makeTableId(target.upload_id, target.sheet);
+    setPreview(data);
+    setHeaderRowInput(String(data.header_row));
+    setPage(data.page ?? 1);
+    setActiveTab('grid');
+  }, []);
+
   const resetLoadedSheetKey = useCallback(() => {
     loadedSheetKeyRef.current = null;
   }, []);
@@ -163,6 +172,7 @@ export function useSheetPreview({
       totalPages: metrics.totalPages,
       pageStartRow: metrics.pageStartRow,
       pageEndRow: metrics.pageEndRow,
+      seedPreview,
       resetLoadedSheetKey,
       handleHeaderRowChange,
       handlePageChange,
@@ -179,6 +189,7 @@ export function useSheetPreview({
       setActiveTab,
       loadingPreview,
       metrics,
+      seedPreview,
       resetLoadedSheetKey,
       handleHeaderRowChange,
       handlePageChange,
