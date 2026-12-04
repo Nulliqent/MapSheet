@@ -24,22 +24,18 @@ const STEPS: { id: WorkspaceStep; label: string }[] = [
   { id: 4, label: '4. Preview & Export' },
 ];
 
-function getActiveShellTextColor(theme: ThemeMode): string {
-  return theme === 'dark' ? '#e6edf3' : '#ffffff';
-}
-
-function getToolButtonStyle(selected: boolean, theme: ThemeMode) {
+function getToolButtonStyle(selected: boolean) {
   return {
     backgroundColor: selected ? 'var(--ms-shell-pill-active)' : 'transparent',
-    color: selected ? getActiveShellTextColor(theme) : 'var(--ms-shell-muted)',
+    color: selected ? 'var(--ms-shell-active-fg)' : 'var(--ms-shell-muted)',
   };
 }
 
-function getStepButtonStyle(isActive: boolean, isCompleted: boolean, theme: ThemeMode) {
+function getStepButtonStyle(isActive: boolean, isCompleted: boolean) {
   if (isActive) {
     return {
       backgroundColor: 'var(--ms-shell-pill-active)',
-      color: getActiveShellTextColor(theme),
+      color: 'var(--ms-shell-active-fg)',
     };
   }
   if (isCompleted) {
@@ -78,7 +74,7 @@ export function HeaderShell({
 
   return (
     <header
-      className="flex h-14 shrink-0 items-center justify-between gap-3 px-4 border-b"
+      className="flex h-14 shrink-0 items-center justify-between gap-3 px-4 border-b min-w-0"
       style={{
         backgroundColor: 'var(--ms-shell-bg)',
         borderColor: 'var(--ms-shell-border)',
@@ -101,7 +97,7 @@ export function HeaderShell({
             <path d="M9.5 11.5L13.5 11.5M12 10L13.5 11.5L12 13" stroke="var(--ms-primary)" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
           </svg>
         </div>
-        <span className="text-base font-semibold tracking-tight">Wrangler</span>
+        <span className="text-base font-semibold tracking-tight max-[1100px]:hidden">Wrangler</span>
 
         <div
           role="group"
@@ -121,7 +117,7 @@ export function HeaderShell({
                 aria-pressed={selected}
                 onClick={() => onSelectTool?.(tool.id)}
                 className="whitespace-nowrap rounded px-2.5 py-1 text-xs font-medium transition-colors duration-150 cursor-pointer"
-                style={getToolButtonStyle(selected, theme)}
+                style={getToolButtonStyle(selected)}
               >
                 {tool.label}
               </button>
@@ -131,7 +127,7 @@ export function HeaderShell({
       </div>
 
       {isExcelTool && (
-        <nav aria-label="Workflow steps" className="flex items-center gap-1">
+        <nav aria-label="Workflow steps" className="flex min-w-0 items-center gap-1 overflow-x-auto">
           {STEPS.map((step) => {
             const isActive = step.id === activeStep;
             const isCompleted = step.id < activeStep;
@@ -141,8 +137,8 @@ export function HeaderShell({
                 type="button"
                 onClick={() => onSelectStep(step.id)}
                 aria-current={isActive ? 'step' : undefined}
-                className="flex items-center gap-1.5 rounded px-3 py-1.5 text-xs font-medium transition-colors duration-150 cursor-pointer"
-                style={getStepButtonStyle(isActive, isCompleted, theme)}
+                className="flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded px-2 py-1.5 text-xs font-medium xl:px-3 transition-colors duration-150 cursor-pointer"
+                style={getStepButtonStyle(isActive, isCompleted)}
               >
                 {isCompleted && <Check className="h-3.5 w-3.5" aria-hidden="true" />}
                 <span>{step.label}</span>
@@ -177,10 +173,10 @@ export function HeaderShell({
             type="button"
             disabled={!canProceed}
             onClick={onNextStep}
-            className="flex items-center gap-1.5 rounded px-3 py-1.5 text-xs font-semibold transition-colors duration-150 disabled:opacity-45 cursor-pointer disabled:cursor-not-allowed"
+            className="flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded px-3 py-1.5 text-xs font-semibold transition-colors duration-150 cursor-pointer disabled:cursor-not-allowed"
             style={{
-              backgroundColor: 'var(--ms-primary)',
-              color: 'var(--ms-primary-fg)',
+              backgroundColor: canProceed ? 'var(--ms-primary)' : 'var(--ms-shell-disabled-bg)',
+              color: canProceed ? 'var(--ms-primary-fg)' : 'var(--ms-shell-disabled-fg)',
             }}
           >
             <span>Next Step</span>

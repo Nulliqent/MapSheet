@@ -8,6 +8,9 @@
   --ms-shell-muted: #9eb9bd;
   --ms-shell-pill: #183d44;
   --ms-shell-pill-active: #0d7a6f;
+  --ms-shell-active-fg: #ffffff;
+  --ms-shell-disabled-bg: #183d44;
+  --ms-shell-disabled-fg: #9eb9bd;
 
   --ms-ground: #f7f9f8;
   --ms-surface: #ffffff;
@@ -43,6 +46,9 @@
   --ms-shell-muted: #8b949e;
   --ms-shell-pill: #161b22;
   --ms-shell-pill-active: #1d3649;
+  --ms-shell-active-fg: #e6edf3;
+  --ms-shell-disabled-bg: #161b22;
+  --ms-shell-disabled-fg: #8b949e;
 
   --ms-ground: #0d1117;
   --ms-surface: #161b22;
