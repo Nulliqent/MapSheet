@@ -107,17 +107,19 @@ export function ProfileAutoMatchBanner({
           </select>
         )}
 
-        <button
-          type="button"
-          onClick={() => onApplyMatch(selectedMatch)}
-          className="h-7 rounded px-2.5 text-xs font-semibold transition-colors duration-150 cursor-pointer"
-          style={{
-            backgroundColor: 'var(--ms-success)',
-            color: 'var(--ms-on-status)',
-          }}
-        >
-          Apply
-        </button>
+        {appliedProfile?.id !== selectedMatch.profile.id && (
+          <button
+            type="button"
+            onClick={() => onApplyMatch(selectedMatch)}
+            className="h-7 rounded px-2.5 text-xs font-semibold transition-colors duration-150 cursor-pointer"
+            style={{
+              backgroundColor: 'var(--ms-success)',
+              color: 'var(--ms-on-status)',
+            }}
+          >
+            Apply
+          </button>
+        )}
       </div>
     </div>
   );

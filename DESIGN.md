@@ -1,59 +1,165 @@
-# Wrangler Design System
+---
+name: Wrangler
+description: Precision tabular-to-JSON workbench — Cartographic Survey Sheet by day, Dark-Room Data Bench by night.
+colors:
+  shell-teal: "#0f292e"
+  shell-border: "#1a3f46"
+  shell-fg: "#f1f7f6"
+  shell-muted: "#9eb9bd"
+  shell-pill: "#183d44"
+  shell-pill-active: "#0d7a6f"
+  cool-paper: "#f7f9f8"
+  panel-white: "#ffffff"
+  sage-mist: "#eef3f1"
+  survey-hairline: "#dce4e1"
+  survey-hairline-strong: "#c2cfca"
+  survey-ink: "#112224"
+  survey-ink-muted: "#4a6063"
+  survey-teal: "#0d7a6f"
+  survey-teal-deep: "#0a635a"
+  survey-teal-soft: "#e3f4f1"
+  matched-green: "#0e7a4b"
+  matched-green-soft: "#e6f5ee"
+  drift-amber: "#b45309"
+  drift-amber-soft: "#fef3c7"
+  error-red: "#c81e1e"
+  error-red-soft: "#fde8e8"
+  selection-mint: "#ccebe5"
+  darkroom-shell: "#0a0e14"
+  darkroom-shell-border: "#1e2631"
+  darkroom-shell-pill-active: "#1d3649"
+  obsidian: "#0d1117"
+  graphite: "#161b22"
+  graphite-raised: "#1c222b"
+  darkroom-hairline: "#262c36"
+  darkroom-hairline-strong: "#374151"
+  darkroom-ink: "#e6edf3"
+  darkroom-ink-muted: "#919ca8"
+  sky-cyan: "#38bdf8"
+  sky-cyan-light: "#7dd3fc"
+  sky-cyan-soft: "#122a3a"
+  sky-cyan-ink: "#082032"
+  darkroom-green: "#34d399"
+  darkroom-green-soft: "#0f2922"
+  darkroom-amber: "#fbbf24"
+  darkroom-amber-soft: "#2e240e"
+  darkroom-red: "#f87171"
+  darkroom-red-soft: "#311619"
+typography:
+  headline:
+    fontFamily: "Inter, -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif"
+    fontSize: "18px"
+    fontWeight: 600
+    lineHeight: "28px"
+  title:
+    fontFamily: "Inter, -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif"
+    fontSize: "14px"
+    fontWeight: 600
+    lineHeight: "20px"
+  body:
+    fontFamily: "Inter, -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif"
+    fontSize: "14px"
+    fontWeight: 400
+    lineHeight: "20px"
+  label:
+    fontFamily: "Inter, -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif"
+    fontSize: "12px"
+    fontWeight: 500
+    lineHeight: "16px"
+  table-header:
+    fontFamily: "Inter, -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif"
+    fontSize: "11px"
+    fontWeight: 600
+    lineHeight: "16px"
+    letterSpacing: "0.05em"
+  data:
+    fontFamily: "JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, monospace"
+    fontSize: "12px"
+    fontWeight: 400
+    lineHeight: "16px"
+    fontFeature: "tnum"
+rounded:
+  sm: "4px"
+  md: "6px"
+spacing:
+  xs: "4px"
+  sm: "8px"
+  md: "12px"
+  lg: "16px"
+components:
+  button-primary:
+    backgroundColor: "{colors.survey-teal}"
+    textColor: "{colors.panel-white}"
+    typography: "{typography.label}"
+    rounded: "{rounded.sm}"
+    padding: "0 10px"
+    height: "28px"
+  button-primary-hover:
+    backgroundColor: "{colors.survey-teal-deep}"
+  button-secondary:
+    backgroundColor: "{colors.sage-mist}"
+    textColor: "{colors.survey-ink}"
+    typography: "{typography.label}"
+    rounded: "{rounded.sm}"
+    padding: "4px 10px"
+  input:
+    backgroundColor: "{colors.cool-paper}"
+    textColor: "{colors.survey-ink}"
+    typography: "{typography.data}"
+    rounded: "{rounded.sm}"
+    padding: "0 8px"
+    height: "28px"
+  segmented-option-active:
+    backgroundColor: "{colors.panel-white}"
+    textColor: "{colors.survey-ink}"
+    typography: "{typography.label}"
+    rounded: "{rounded.sm}"
+    padding: "4px 10px"
+  step-pill-active:
+    backgroundColor: "{colors.shell-pill-active}"
+    textColor: "{colors.panel-white}"
+    typography: "{typography.label}"
+    rounded: "{rounded.sm}"
+    padding: "6px 12px"
+  status-pill-error:
+    backgroundColor: "{colors.error-red-soft}"
+    textColor: "{colors.error-red}"
+    typography: "{typography.data}"
+    rounded: "{rounded.sm}"
+    padding: "2px 6px"
+  status-pill-drift:
+    backgroundColor: "{colors.drift-amber-soft}"
+    textColor: "{colors.drift-amber}"
+    typography: "{typography.data}"
+    rounded: "{rounded.sm}"
+    padding: "2px 6px"
+---
 
-Derived from the finished **Wrangler** workbench (`frontend/src/index.css` and `frontend/src/components/`). Wrangler is an **Operate**-mode desktop web application pairing **Cartographic Survey Sheet** (light default) with **Dark-Room Data Bench** (dark toggle).
+# Design System: Wrangler
 
-## Visual Direction & Themes
-
-Both themes share identical layout topology, `32–36px` compact row rhythm, `1px` structural hairlines, and `150ms` state-only transitions. Theme state persists in `localStorage` (`wrangler-theme`) and applies via `data-theme="light" | "dark"` on `<html>`.
-
-### Color Tokens (`frontend/src/index.css`)
-
-| Role | CSS Variable | Light (`Cartographic Survey Sheet`) | Dark (`Dark-Room Data Bench`) | Usage |
-| :--- | :--- | :--- | :--- | :--- |
-| Shell background | `--ms-shell-bg` | `#0f292e` | `#0a0e14` | Top 56px navigation header |
-| Shell border | `--ms-shell-border` | `#1a3f46` | `#1e2631` | Shell dividers & pill borders |
-| Shell foreground | `--ms-shell-fg` | `#f1f7f6` | `#e6edf3` | Brand mark, completed steps, utility icons |
-| Shell muted | `--ms-shell-muted` | `#9eb9bd` | `#8b949e` | Inactive step labels |
-| Shell pill / active | `--ms-shell-pill` / `--ms-shell-pill-active` | `#183d44` / `#0d7a6f` | `#161b22` / `#1d3649` | Step pills and header buttons |
-| Ground | `--ms-ground` | `#f7f9f8` | `#0d1117` | Main workspace canvas & input wells |
-| Surface | `--ms-surface` | `#ffffff` | `#161b22` | Cards, rails, mapping tables, JSON panels |
-| Subtle surface | `--ms-surface-subtle` | `#eef3f1` | `#1c222b` | Table headers, secondary buttons, footer bars |
-| Border / strong | `--ms-border` / `--ms-border-strong` | `#dce4e1` / `#c2cfca` | `#262c36` / `#374151` | 1px structural hairlines & input outlines |
-| Primary text | `--ms-fg` | `#112224` | `#e6edf3` | Headings, cell values, labels (≥ 4.5:1) |
-| Muted text | `--ms-fg-muted` | `#4a6063` | `#919ca8` | Descriptions, column headers, row counts (≥ 4.5:1) |
-| Primary action | `--ms-primary` / `--ms-primary-fg` | `#0d7a6f` / `#ffffff` | `#38bdf8` / `#082032` | Primary CTAs, active tabs, focus rings |
-| Primary hover / soft | `--ms-primary-hover` / `--ms-primary-soft` | `#0a635a` / `#e3f4f1` | `#7dd3fc` / `#122a3a` | Hover fills & active row tints |
-| Success | `--ms-success` / `--ms-success-soft` | `#0e7a4b` / `#e6f5ee` | `#34d399` / `#0f2922` | Auto-matched profiles, valid rows, live coerced values |
-| Warning | `--ms-warning` / `--ms-warning-soft` | `#b45309` / `#fef3c7` | `#fbbf24` / `#2e240e` | New/missing vendor columns, drift notices |
-| Danger | `--ms-danger` / `--ms-danger-soft` | `#c81e1e` / `#fde8e8` | `#f87171` / `#311619` | Coercion/required errors, delete actions |
-| On status | `--ms-on-status` | `#ffffff` | `#082032` | High-contrast text/icons on solid status fills (`--ms-success`, `--ms-warning`) |
-
-### Browser Surfaces
-- Text selection uses `--ms-selection-bg` / `--ms-selection-fg`.
-- Input carets use `--ms-primary`.
-- `:focus-visible` renders a `2px solid var(--ms-focus-ring)` outline with `2px` offset across all interactive controls.
-
-## Typography & Density
-
-- **UI Sans**: `"Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif` — fixed scale (`text-lg` 18px page headings, `text-sm` 14px primary inputs, `text-xs` 12px controls/labels, `text-[11px]` uppercase tracked table headers).
-- **Data Monospace (`.ms-mono`)**: `"JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace` with `font-variant-numeric: tabular-nums` — reserved strictly for dot-paths, row numbers, cell previews, and JSON payloads.
-- **Row Rhythm**: Compact `32–36px` data rows with `1px` borders and `12–16px` panel gutters for high-density spreadsheet inspection on desktop viewports.
-
-## Core Layout & Component Patterns
-
-1. **Top Shell (`HeaderShell.tsx`)**: Fixed `56px` committed shell housing the bespoke SVG grid-to-arrow mark, `Wrangler` title, segmented **Tool Switcher** (`Excel → JSON` | `JSON Compare` with `aria-pressed`), clickable 4-step horizontal stepper (`1. Target Schema → 2. Upload & Tables → 3. Map Fields → 4. Preview & Export`) and `Next Step` primary CTA (both hidden when **JSON Compare** is active), and theme toggle button.
-2. **Left Context Rail (`256px`)**: Hosts saved **Target Schemas** (Step 1), uploaded **Source Files** & worksheet toggles (Step 2), and active **Source Tables** + **Source Columns** with amber `New` drift badges (Step 3).
-3. **Step 3 Dual Mapper (`MapFieldsStep.tsx` + `JsonTreeMapper.tsx` + `ProfileMatchBar.tsx`)**:
-   - Auto-match **Mapping Profile** banner (`XX% header overlap`, one-click Apply, `New` / `Missing` column pills, Save/Update/Import/Export).
-   - Accessible segmented toggle between **Table Pipeline** (default inline rule chain + Row 1 sample preview) and **JSON-Tree** (indented JSON tree with line numbers, inline selectors, transform pills, and live coerced values).
-4. **Step 4 Validation, Export & Handoff (`PreviewExportStep.tsx` + `PreviewSummaryBar.tsx` + `Step4SendToCompareControl.tsx`)**: Summary metrics (`Valid`, `Invalid`, `Ignored`), `All rows` / `Invalid rows only` / `Ignored rows` filter tabs, paginated **Output Records** and **Ignored Rows** tables with inline error highlights and live rule/row restoration, live syntax-highlighted JSON preview (`Pretty | Minified`), `Include with null fallback` vs. `Skip invalid rows` toggle, `Copy to Clipboard`, `Download .json`, and the grouped **`Send to JSON Compare`** split control (smart target indicator `→ A` / `→ B` plus explicit `Baseline (A)` and `Comparison (B)` buttons).
-5. **JSON Compare Workspace (`JsonCompareStep.tsx` + subcomponents)**:
-   - **Control & Sort Bar (`JsonCompareToolbar.tsx` + `JsonCompareSortBar.tsx`)**: `Ignore key order` checkbox, `Swap A ↔ B` button, conditional **Array Path** selector (for wrapper objects), **Compare Key** selector, `ASC | DESC` segmented toggle, `Match records by key` checkbox, and `Apply Sort to Editors`.
-   - **Dual JSON Editors (`JsonEditorPane.tsx` + `JsonEditorPaneToolbar.tsx`)**: Responsive two-column **Baseline JSON** (`A`) and **Comparison JSON** (`B`) panes with file upload & drag-and-drop (20 MB limit), filename badge, `Empty | Valid JSON | Invalid JSON` status pill, inline syntax/file error banner, and `Upload .json` / `Format` / `Minify` / `Sort Keys` / `Clear` actions.
-   - **Comparison Summary Strip (`JsonCompareSummaryBar.tsx`)**: Live verdict pill (`Data is identical` in `--ms-success-soft` vs. `N record(s) have differences` in `--ms-warning-soft`), `Same` / `Changed` / `Added` / `Removed` counters, `duplicate keys` / `missing keys` warning pills, 64-level depth alert, and `All | Changes Only | Identical` filter pills.
-   - **Diff Results & Exports (`JsonDiffResultsPane.tsx` + `JsonDiffRecordTable.tsx` + `JsonSortedSideBySideView.tsx` + `JsonCompareExportControls.tsx`)**: Segmented toggle between the 50-record paginated **Record Diff Table** (reusing `TablePaginationBar.tsx`, displaying `Compare Key`, `Status`, `DUPLICATE KEY`/`MISSING KEY` pills, and field diffs) and syntax-highlighted **Sorted Side-by-Side JSON** (with truncation guard for large payloads), paired with `Copy Diff Report JSON`, `Download Diff Report JSON`, `Download Sorted Baseline JSON`, and `Download Sorted Comparison JSON`.
-
-## Accessibility Baseline
-
-- WCAG AA contrast ratios (≥ 4.5:1 body/label text) verified across both light and dark token sets.
-- Semantic landmarks (`<header>`, `<nav aria-label="Workflow steps">`, `<aside>`, `<main>`, `<section aria-label="...">`), `aria-current="step"`, `role="group"` + `aria-pressed` segmented controls, explicit form labels (`htmlFor` / `aria-label`), `role="alert"` / `role="status"` live regions, native `<button type="button">` controls, and keyboard-accessible tables and editors throughout.
+<!-- impeccable:design-map -->
+Name: Wrangler
+Colors: primary: shell-pill-active #0d7a6f; neutral: shell-teal #0f292e; status: matched-green #0e7a4b; primary: survey-teal #0d7a6f; primary: survey-teal-deep #0a635a (+38 more in the sidecar)
+Fonts: Inter (headline, title, body, label, table-header); JetBrains Mono (data)
+Spacing: xs 4px, sm 8px, md 12px, lg 16px
+Radius: sm 4px, md 6px
+North Star: "The Survey Sheet"
+Rules:
+- The One Meaning Rule. Green, amber and red mean matched, needs-confirmation and error, everywhere and in both themes.
+- The Hairline Rule. Structure is drawn with `--ms-border` at 1px.
+- The Data-Only Mono Rule. `.ms-mono` is reserved for values a user reads as data.
+- The Flat Bench Rule. Surfaces never lift at rest or on hover.
+Don't:
+- Don't use bare `border` / `divide-*` expecting a colour from text; the base layer pins it to the hairline token, and anything else must be explicit.
+- Don't add shadows to resting surfaces or animate layout for show.
+- Don't use green, amber or red outside their status meanings.
+- Don't set data in the UI sans or labels in monospace.
+Do:
+- Do take every colour from an `--ms-*` token so both themes stay in lockstep.
+- Do keep transitions to colour/opacity at 150ms (`transition-colors duration-150`).
+- Do use semantic landmarks, `aria-current="step"`, `role="group"` + `aria-pressed` segments, explicit labels, and `role="alert"` / `role="status"` live regions.
+- Do keep text at WCAG AA (≥ 4.5:1) in both themes and keep every control keyboard-reachable with a visible focus ring.
+- Do explain why a primary action is disabled.
+Map: frontend/src/index.css
+Map: frontend/public/favicon.svg
+Full: .impeccable/design-full.md (read a section when you need its detail)

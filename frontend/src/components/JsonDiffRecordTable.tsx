@@ -68,13 +68,13 @@ export function JsonDiffRecordTable({
                 color: 'var(--ms-fg-muted)',
               }}
             >
-              <th scope="col" className="px-4 py-2 font-semibold">
+              <th scope="col" className="whitespace-nowrap px-4 py-2 font-semibold">
                 Compare Key
               </th>
-              <th scope="col" className="px-4 py-2 font-semibold">
+              <th scope="col" className="whitespace-nowrap px-4 py-2 font-semibold">
                 Status
               </th>
-              <th scope="col" className="px-4 py-2 font-semibold">
+              <th scope="col" className="whitespace-nowrap px-4 py-2 font-semibold">
                 Field Changes (Before → After)
               </th>
             </tr>

@@ -80,7 +80,7 @@ export function FieldMappingRow({
             onClick={() =>
               onUpdateRule(field.path, (prev) => ({ ...prev, use_constant: !prev.use_constant }))
             }
-            className="rounded border px-2 py-1 text-[11px] font-medium transition-colors duration-150 cursor-pointer"
+            className="inline-flex h-7 items-center rounded border px-2 text-[11px] font-medium transition-colors duration-150 cursor-pointer"
             style={{
               backgroundColor: rule.use_constant
                 ? 'var(--ms-primary-soft)'
