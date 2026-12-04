@@ -87,11 +87,11 @@ export function FieldTransformOptions({
             default_value: e.target.value === '' ? null : e.target.value,
           }))
         }
-        placeholder="Fallback default..."
+        placeholder="Default"
         className="ms-mono h-7 w-28 rounded border px-2 text-xs"
         style={{
           backgroundColor: 'var(--ms-ground)',
-          borderColor: 'var(--ms-border)',
+          borderColor: 'var(--ms-border-strong)',
           color: 'var(--ms-fg)',
         }}
       />

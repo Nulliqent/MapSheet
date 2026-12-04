@@ -32,6 +32,10 @@ Both themes share identical layout topology, `32–36px` compact row rhythm, `1p
 - Text selection uses `--ms-selection-bg` / `--ms-selection-fg`.
 - Input carets use `--ms-primary`.
 - `:focus-visible` renders a `2px solid var(--ms-focus-ring)` outline with `2px` offset across all interactive controls.
+- Bare Tailwind `border` / `divide-*` utilities resolve to `--ms-border` (base layer), never `currentColor`; colored rules are always explicit.
+- `color-scheme` follows the active theme so native selects, date pickers and scrollbars match; checkboxes/radios use `accent-color: var(--ms-primary)`; scrollbars use `--ms-border-strong` thumbs; placeholders use `--ms-fg-muted`.
+- The theme attribute is applied before first paint (no light flash for dark-theme users), and `frontend/public/favicon.svg` carries the shell mark.
+- The workbench is desktop-first with a `960px` minimum canvas; narrower viewports pan rather than reflow.
 
 ## Typography & Density
 
@@ -41,8 +45,8 @@ Both themes share identical layout topology, `32–36px` compact row rhythm, `1p
 
 ## Core Layout & Component Patterns
 
-1. **Top Shell (`HeaderShell.tsx`)**: Fixed `56px` committed shell housing the bespoke SVG grid-to-arrow mark, `Wrangler` title, segmented **Tool Switcher** (`Excel → JSON` | `JSON Compare` with `aria-pressed`), clickable 4-step horizontal stepper (`1. Target Schema → 2. Upload & Tables → 3. Map Fields → 4. Preview & Export`) and `Next Step` primary CTA (both hidden when **JSON Compare** is active), and theme toggle button.
-2. **Left Context Rail (`256px`)**: Hosts saved **Target Schemas** (Step 1), uploaded **Source Files** & worksheet toggles (Step 2), and active **Source Tables** + **Source Columns** with amber `New` drift badges (Step 3).
+1. **Top Shell (`HeaderShell.tsx`)**: Fixed `56px` committed shell housing the bespoke SVG grid-to-arrow mark, `Wrangler` title, segmented **Tool Switcher** (`Excel → JSON` | `JSON Compare` with `aria-pressed`), clickable 4-step horizontal stepper (`1. Target Schema → 2. Upload & Tables → 3. Map Fields → 4. Preview & Export`; below `1280px` inactive steps collapse to their number with the full name kept as tooltip and accessible name) and `Next Step` primary CTA (when disabled it states the blocker inline at `≥1280px` and via tooltip/`aria-describedby` below) (both hidden when **JSON Compare** is active), and theme toggle button.
+2. **Left Context Rail (`288px`)**: Hosts saved **Target Schemas** (Step 1), uploaded **Source Files** & worksheet toggles (Step 2), and active **Source Tables** + **Source Columns** with amber `New` drift badges (Step 3).
 3. **Step 3 Dual Mapper (`MapFieldsStep.tsx` + `JsonTreeMapper.tsx` + `ProfileMatchBar.tsx`)**:
    - Auto-match **Mapping Profile** banner (`XX% header overlap`, one-click Apply, `New` / `Missing` column pills, Save/Update/Import/Export).
    - Accessible segmented toggle between **Table Pipeline** (default inline rule chain + Row 1 sample preview) and **JSON-Tree** (indented JSON tree with line numbers, inline selectors, transform pills, and live coerced values).
