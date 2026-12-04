@@ -22,5 +22,5 @@ Single-context layout (`GLOSSARY.md` and `docs/adr/` at the repo root). See `doc
 
 ### Team roles
 
-Four-member subagent workflow (Junior Engineer, Senior Engineer, Senior Cyber, Senior Code-Smell Reviewer) with mandatory review-fail-to-developer loop. See `docs/agents/team.md`.
+Five-member subagent workflow (Junior Engineer, Senior Engineer, Senior Cyber, Senior Code-Smell Reviewer, Git & PR Manager) with mandatory review-fail-to-developer loop. See `docs/agents/team.md`.
 
