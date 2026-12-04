@@ -70,8 +70,26 @@ export function JsonCompareStep({ compareState }: JsonCompareStepProps) {
             onFilterModeChange={compareState.setFilterMode}
           />
           <JsonDiffResultsPane
-            records={compareState.filteredRecords}
+            records={compareState.pagedRecords}
             filterMode={compareState.filterMode}
+            resultsView={compareState.resultsView}
+            onResultsViewChange={compareState.setResultsView}
+            sortedBaselineText={compareState.sortedBaselineText}
+            sortedComparisonText={compareState.sortedComparisonText}
+            baselineFilename={compareState.baselineFilename}
+            comparisonFilename={compareState.comparisonFilename}
+            copiedReport={compareState.copiedReport}
+            exportError={compareState.exportError}
+            onCopyDiffReport={() => void compareState.copyDiffReport()}
+            onDownloadDiffReport={compareState.downloadDiffReport}
+            onDownloadSortedBaseline={compareState.downloadSortedBaseline}
+            onDownloadSortedComparison={compareState.downloadSortedComparison}
+            page={compareState.page}
+            totalPages={compareState.totalPages}
+            startRow={compareState.startRow}
+            endRow={compareState.endRow}
+            totalRows={compareState.totalFilteredRows}
+            onPageChange={compareState.setPage}
           />
         </>
       )}

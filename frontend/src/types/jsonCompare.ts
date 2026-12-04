@@ -15,6 +15,8 @@ export interface FieldDiff {
 
 export type CompareFilterMode = 'all' | 'changes' | 'identical';
 
+export type CompareResultsViewMode = 'table' | 'json';
+
 export interface CompareOptions {
   arrayPath: string | null;
   sortField: string;
@@ -55,3 +57,26 @@ export type ParsedJsonState =
   | { status: 'empty' }
   | { status: 'valid'; value: unknown }
   | { status: 'invalid'; error: string };
+
+export interface DiffReportRecord {
+  key: string;
+  status: CompareRecordStatus;
+  duplicateWarning?: boolean;
+  missingKey?: boolean;
+  fieldDiffs: FieldDiff[];
+}
+
+export interface DiffReportPayload {
+  generatedAt: string;
+  baselineFilename: string | null;
+  comparisonFilename: string | null;
+  options: CompareOptions;
+  isIdentical: boolean;
+  depthExceeded: boolean;
+  summary: CompareCounts & {
+    totalRecords: number;
+    duplicateKeyCount: number;
+    missingKeyCount: number;
+  };
+  records: DiffReportRecord[];
+}

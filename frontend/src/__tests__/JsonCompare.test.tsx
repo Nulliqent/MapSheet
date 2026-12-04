@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import App from '../App';
@@ -804,7 +804,460 @@ describe('JSON Compare: Compare Key sorting, matching & wrapper array paths (#20
   });
 });
 
+describe('JSON Compare: Paginated Record Diff Table, Sorted Side-by-Side JSON & Exports (#22)', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    localStorage.clear();
+    sessionStorage.clear();
+    document.documentElement.removeAttribute('data-theme');
+    mockedApi.listSchemas.mockResolvedValue([SAMPLE_SCHEMA]);
+    mockedApi.uploadSourceFile.mockResolvedValue(FILE_A);
+    mockedApi.previewSheet.mockResolvedValue(PREVIEW_ORDERS);
+    mockedApi.matchProfiles.mockResolvedValue([]);
+  });
 
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
 
+  function readBlobText(blob: Blob): Promise<string> {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result ?? ''));
+      reader.onerror = () => reject(reader.error ?? new Error('Failed to read blob'));
+      reader.readAsText(blob);
+    });
+  }
 
+  it('paginates Record Diff Table at 50 records per page and resets to page 1 on filter, sort, and input changes', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+    await screen.findByDisplayValue('Orders Schema');
+    await user.click(screen.getByRole('button', { name: /json compare/i }));
 
+    const baselineItems = Array.from({ length: 120 }, (_, idx) => ({
+      id: `REC-${String(idx + 1).padStart(3, '0')}`,
+      val: idx,
+    }));
+    const comparisonItems = baselineItems.map((item, idx) =>
+      idx % 2 === 0 ? item : { ...item, val: idx + 1000 },
+    );
+
+    const baselineBox = screen.getByLabelText(/baseline json/i);
+    const comparisonBox = screen.getByLabelText(/comparison json/i);
+    await user.click(baselineBox);
+    await user.paste(JSON.stringify(baselineItems));
+    await user.click(comparisonBox);
+    await user.paste(JSON.stringify(comparisonItems));
+
+    const results = screen.getByRole('region', { name: /diff results/i });
+    const getDisplayedKeys = () =>
+      Array.from(results.querySelectorAll('[data-testid="diff-record-key"]')).map(
+        (el) => el.textContent,
+      );
+
+    // Page 1 shows 50 records ([0]..[49]) of 120
+    expect(within(results).getByText('Rows 1–50 of 120')).toBeInTheDocument();
+    expect(within(results).getByText('Page 1 / 3')).toBeInTheDocument();
+    expect(within(results).getByRole('button', { name: /^prev$/i })).toBeDisabled();
+    expect(within(results).getByRole('button', { name: /^next$/i })).toBeEnabled();
+    expect(getDisplayedKeys()).toHaveLength(50);
+    expect(getDisplayedKeys()[0]).toBe('[0]');
+    expect(getDisplayedKeys()[49]).toBe('[49]');
+
+    // Page 2 shows [50]..[99]
+    await user.click(within(results).getByRole('button', { name: /^next$/i }));
+    expect(within(results).getByText('Rows 51–100 of 120')).toBeInTheDocument();
+    expect(within(results).getByText('Page 2 / 3')).toBeInTheDocument();
+    expect(within(results).getByRole('button', { name: /^prev$/i })).toBeEnabled();
+    expect(within(results).getByRole('button', { name: /^next$/i })).toBeEnabled();
+    expect(getDisplayedKeys()[0]).toBe('[50]');
+    expect(getDisplayedKeys()[49]).toBe('[99]');
+
+    // Page 3 shows remaining 20 records ([100]..[119])
+    await user.click(within(results).getByRole('button', { name: /^next$/i }));
+    expect(within(results).getByText('Rows 101–120 of 120')).toBeInTheDocument();
+    expect(within(results).getByText('Page 3 / 3')).toBeInTheDocument();
+    expect(within(results).getByRole('button', { name: /^next$/i })).toBeDisabled();
+    expect(getDisplayedKeys()).toHaveLength(20);
+    expect(getDisplayedKeys()[0]).toBe('[100]');
+    expect(getDisplayedKeys()[19]).toBe('[119]');
+
+    // Prev returns to Page 2
+    await user.click(within(results).getByRole('button', { name: /^prev$/i }));
+    expect(within(results).getByText('Page 2 / 3')).toBeInTheDocument();
+
+    // Filter change (Changes Only -> 60 changed records) resets to Page 1
+    const summary = screen.getByRole('region', { name: /comparison summary/i });
+    await user.click(within(summary).getByRole('button', { name: /changes only/i }));
+    expect(within(results).getByText('Rows 1–50 of 60')).toBeInTheDocument();
+    expect(within(results).getByText('Page 1 / 2')).toBeInTheDocument();
+
+    // Go back to All -> Page 2, then Compare Key change resets to Page 1
+    await user.click(within(summary).getByRole('button', { name: /^all$/i }));
+    await user.click(within(results).getByRole('button', { name: /^next$/i }));
+    expect(within(results).getByText('Page 2 / 3')).toBeInTheDocument();
+
+    await user.selectOptions(screen.getByLabelText(/compare key/i), 'id');
+    expect(within(results).getByText('Page 1 / 3')).toBeInTheDocument();
+    expect(getDisplayedKeys()[0]).toBe('REC-001');
+
+    // Go to Page 2, then sort direction change resets to Page 1
+    await user.click(within(results).getByRole('button', { name: /^next$/i }));
+    expect(within(results).getByText('Page 2 / 3')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /^desc$/i }));
+    expect(within(results).getByText('Page 1 / 3')).toBeInTheDocument();
+    expect(getDisplayedKeys()[0]).toBe('REC-120');
+
+    // Go to Page 2, then transforming/editing input without clearing resets to Page 1
+    await user.click(within(results).getByRole('button', { name: /^next$/i }));
+    expect(within(results).getByText('Page 2 / 3')).toBeInTheDocument();
+    await user.click(
+      within(screen.getByTestId('comparison-editor-pane')).getByRole('button', { name: /minify/i }),
+    );
+    expect(within(results).getByText('Page 1 / 3')).toBeInTheDocument();
+
+    // Go to Page 2, then replacing input via clear + paste resets to Page 1
+    await user.click(within(results).getByRole('button', { name: /^next$/i }));
+    expect(within(results).getByText('Page 2 / 3')).toBeInTheDocument();
+    await user.clear(comparisonBox);
+    await user.click(comparisonBox);
+    await user.paste(JSON.stringify(comparisonItems.slice(0, 80)));
+    const updatedResults = screen.getByRole('region', { name: /diff results/i });
+    expect(within(updatedResults).getByText('Rows 1–50 of 120')).toBeInTheDocument();
+    expect(within(updatedResults).getByText('Page 1 / 3')).toBeInTheDocument();
+  });
+
+  it('toggles between Record Diff Table and Sorted Side-by-Side JSON with syntax-highlighted sorted payloads and XSS-safe rendering', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+    await screen.findByDisplayValue('Orders Schema');
+    await user.click(screen.getByRole('button', { name: /json compare/i }));
+
+    const baselineBox = screen.getByLabelText(/baseline json/i);
+    const comparisonBox = screen.getByLabelText(/comparison json/i);
+
+    await user.click(baselineBox);
+    await user.paste(
+      JSON.stringify([
+        { z: 10, id: 'ORD-10', note: '<img src=x onerror=alert(1)>' },
+        { z: 2, id: 'ORD-2', note: 'ok' },
+      ]),
+    );
+    await user.click(comparisonBox);
+    await user.paste(
+      JSON.stringify([
+        { id: 'ORD-2', note: 'ok', z: 2 },
+        { id: 'ORD-10', note: '<img src=x onerror=alert(1)>', z: 10 },
+      ]),
+    );
+
+    await user.selectOptions(screen.getByLabelText(/compare key/i), 'id');
+
+    const results = screen.getByRole('region', { name: /diff results/i });
+    const tableToggle = within(results).getByRole('button', { name: /record diff table/i });
+    const sideBySideToggle = within(results).getByRole('button', {
+      name: /sorted side-by-side json/i,
+    });
+
+    expect(tableToggle).toHaveAttribute('aria-pressed', 'true');
+    expect(sideBySideToggle).toHaveAttribute('aria-pressed', 'false');
+    expect(within(results).getByRole('table', { name: /record diff table/i })).toBeInTheDocument();
+
+    // Switch to Sorted Side-by-Side JSON
+    await user.click(sideBySideToggle);
+    expect(sideBySideToggle).toHaveAttribute('aria-pressed', 'true');
+    expect(tableToggle).toHaveAttribute('aria-pressed', 'false');
+    expect(
+      within(results).queryByRole('table', { name: /record diff table/i }),
+    ).not.toBeInTheDocument();
+
+    const baselineRegion = within(results).getByRole('region', { name: /sorted baseline json/i });
+    const comparisonRegion = within(results).getByRole('region', {
+      name: /sorted comparison json/i,
+    });
+
+    const baselinePre = within(baselineRegion).getByTestId('sorted-baseline-json');
+    const comparisonPre = within(comparisonRegion).getByTestId('sorted-comparison-json');
+
+    // Both panes show sorted order (ORD-2 before ORD-10) and sorted object keys
+    const expectedSorted = JSON.stringify(
+      [
+        { id: 'ORD-2', note: 'ok', z: 2 },
+        { id: 'ORD-10', note: '<img src=x onerror=alert(1)>', z: 10 },
+      ],
+      null,
+      2,
+    );
+    expect(baselinePre.textContent).toBe(expectedSorted);
+    expect(comparisonPre.textContent).toBe(expectedSorted);
+
+    // Syntax-highlighted spans exist and XSS strings are never injected as HTML elements
+    expect(baselinePre.querySelectorAll('span').length).toBeGreaterThan(5);
+    expect(baselinePre.querySelector('img')).toBeNull();
+
+    // Switching direction to DESC updates the side-by-side JSON live
+    await user.click(screen.getByRole('button', { name: /^desc$/i }));
+    const baselineTextAfterDesc = within(results).getByTestId('sorted-baseline-json').textContent ?? '';
+    expect(baselineTextAfterDesc.indexOf('ORD-10')).toBeLessThan(
+      baselineTextAfterDesc.indexOf('ORD-2'),
+    );
+
+    // Switch back to Record Diff Table cleanly
+    await user.click(tableToggle);
+    expect(within(results).getByRole('table', { name: /record diff table/i })).toBeInTheDocument();
+  });
+
+  it('gracefully truncates oversized Sorted Side-by-Side JSON DOM previews with an inline notice', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+    await screen.findByDisplayValue('Orders Schema');
+    await user.click(screen.getByRole('button', { name: /json compare/i }));
+
+    const largeRecords = Array.from({ length: 600 }, (_, idx) => ({
+      id: `ITEM-${String(idx + 1).padStart(4, '0')}`,
+      description: 'Large payload line to verify graceful preview truncation in DOM rendering',
+    }));
+    const largePayload = JSON.stringify(largeRecords);
+
+    const baselineBox = screen.getByLabelText(/baseline json/i);
+    const comparisonBox = screen.getByLabelText(/comparison json/i);
+    await user.click(baselineBox);
+    await user.paste(largePayload);
+    await user.click(comparisonBox);
+    await user.paste(largePayload);
+
+    const results = screen.getByRole('region', { name: /diff results/i });
+    await user.click(within(results).getByRole('button', { name: /sorted side-by-side json/i }));
+
+    const baselineRegion = within(results).getByRole('region', { name: /sorted baseline json/i });
+    const comparisonRegion = within(results).getByRole('region', {
+      name: /sorted comparison json/i,
+    });
+
+    const baselineNotice = within(baselineRegion).getByRole('status');
+    const comparisonNotice = within(comparisonRegion).getByRole('status');
+    expect(baselineNotice).toHaveTextContent(/preview truncated/i);
+    expect(comparisonNotice).toHaveTextContent(/preview truncated/i);
+
+    const baselinePreText = within(baselineRegion).getByTestId('sorted-baseline-json').textContent ?? '';
+    expect(baselinePreText.length).toBeGreaterThan(0);
+    expect(baselinePreText.length).toBeLessThanOrEqual(50_000);
+  });
+
+  it('copies and downloads full Diff Report JSON and downloads Sorted Baseline/Comparison JSON with sanitized filenames and URL.revokeObjectURL cleanup', async () => {
+    const capturedBlobs: Blob[] = [];
+    const capturedDownloads: { download: string; href: string }[] = [];
+    let urlCounter = 0;
+
+    const createObjectURL = vi.fn((blob: Blob) => {
+      capturedBlobs.push(blob);
+      urlCounter += 1;
+      return `blob:mock-compare-${urlCounter}`;
+    });
+    const revokeObjectURL = vi.fn();
+    vi.stubGlobal('URL', {
+      ...URL,
+      createObjectURL,
+      revokeObjectURL,
+    });
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (
+      this: HTMLAnchorElement,
+    ) {
+      capturedDownloads.push({ download: this.download, href: this.href });
+    });
+    const writeText = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue(undefined);
+
+    const user = userEvent.setup();
+    render(<App />);
+    await screen.findByDisplayValue('Orders Schema');
+    await user.click(screen.getByRole('button', { name: /json compare/i }));
+
+    // Upload files with unsafe characters / traversal segments to verify filename sanitization
+    const baselineRecords = Array.from({ length: 65 }, (_, idx) => ({
+      z: 65 - idx,
+      id: `ORD-${65 - idx}`,
+      status: idx === 0 ? 'old' : 'ok',
+    }));
+    const comparisonRecords = Array.from({ length: 65 }, (_, idx) => ({
+      id: `ORD-${idx + 1}`,
+      status: idx === 64 ? 'updated' : 'ok',
+      z: idx + 1,
+    }));
+
+    const baselinePane = screen.getByTestId('baseline-editor-pane');
+    const comparisonPane = screen.getByTestId('comparison-editor-pane');
+    await user.upload(
+      within(baselinePane).getByLabelText(/upload baseline \.json file/i),
+      new File([JSON.stringify(baselineRecords)], '../../Vendor Orders (2026)!.json', {
+        type: 'application/json',
+      }),
+    );
+    await user.upload(
+      within(comparisonPane).getByLabelText(/upload comparison \.json file/i),
+      new File([JSON.stringify(comparisonRecords)], 'Comparison <v2>.json', {
+        type: 'application/json',
+      }),
+    );
+
+    await waitFor(() => {
+      expect(screen.getByLabelText(/compare key/i)).toBeEnabled();
+    });
+    await user.selectOptions(screen.getByLabelText(/compare key/i), 'id');
+
+    // Filter to Changes Only (1 record) — exports must still carry the full comparison dataset
+    const summary = screen.getByRole('region', { name: /comparison summary/i });
+    await user.click(within(summary).getByRole('button', { name: /changes only/i }));
+
+    const results = screen.getByRole('region', { name: /diff results/i });
+
+    // 1. Copy Diff Report JSON
+    await user.click(within(results).getByRole('button', { name: /copy diff report json/i }));
+    await waitFor(() => {
+      expect(writeText).toHaveBeenCalledTimes(1);
+    });
+    expect(within(results).getByText(/copied!/i)).toBeInTheDocument();
+
+    const copiedReport = JSON.parse(writeText.mock.calls[0][0]) as {
+      isIdentical: boolean;
+      baselineFilename: string | null;
+      comparisonFilename: string | null;
+      options: { sortField: string; sortDirection: string; matchByKey: boolean; ignoreKeyOrder: boolean };
+      summary: { totalRecords: number; identical: number; changed: number; added: number; removed: number };
+      records: { key: string; status: string; fieldDiffs: { path: string; before: unknown; after: unknown }[] }[];
+    };
+    expect(copiedReport.isIdentical).toBe(false);
+    expect(copiedReport.baselineFilename).toBe('../../Vendor Orders (2026)!.json');
+    expect(copiedReport.comparisonFilename).toBe('Comparison <v2>.json');
+    expect(copiedReport.options.sortField).toBe('id');
+    expect(copiedReport.summary.totalRecords).toBe(65);
+    expect(copiedReport.summary.identical).toBe(64);
+    expect(copiedReport.summary.changed).toBe(1);
+    expect(copiedReport.records).toHaveLength(65);
+    expect(copiedReport.records.find((r) => r.key === 'ORD-65')?.fieldDiffs[0]).toMatchObject({
+      path: 'status',
+      before: 'old',
+      after: 'updated',
+    });
+
+    // 2. Download Diff Report JSON -> sanitized filename + URL.revokeObjectURL
+    await user.click(within(results).getByRole('button', { name: /download diff report json/i }));
+    expect(createObjectURL).toHaveBeenCalledTimes(1);
+    expect(revokeObjectURL).toHaveBeenCalledWith('blob:mock-compare-1');
+    expect(capturedDownloads[0].download).toBe('vendor-orders-2026-vs-comparison-v2-diff-report.json');
+    const downloadedReport = JSON.parse(await readBlobText(capturedBlobs[0])) as { records: unknown[] };
+    expect(downloadedReport.records).toHaveLength(65);
+
+    // 3. Download Sorted Baseline JSON -> full sorted payload + sanitized filename + URL.revokeObjectURL
+    await user.click(
+      within(results).getByRole('button', { name: /download sorted baseline json/i }),
+    );
+    expect(createObjectURL).toHaveBeenCalledTimes(2);
+    expect(revokeObjectURL).toHaveBeenCalledWith('blob:mock-compare-2');
+    expect(capturedDownloads[1].download).toBe('vendor-orders-2026-sorted-baseline.json');
+    const downloadedBaseline = JSON.parse(await readBlobText(capturedBlobs[1])) as { id: string }[];
+    expect(downloadedBaseline).toHaveLength(65);
+    expect(downloadedBaseline[0].id).toBe('ORD-1');
+    expect(downloadedBaseline[64].id).toBe('ORD-65');
+
+    // 4. Download Sorted Comparison JSON -> full sorted payload + sanitized filename + URL.revokeObjectURL
+    await user.click(
+      within(results).getByRole('button', { name: /download sorted comparison json/i }),
+    );
+    expect(createObjectURL).toHaveBeenCalledTimes(3);
+    expect(revokeObjectURL).toHaveBeenCalledWith('blob:mock-compare-3');
+    expect(capturedDownloads[2].download).toBe('comparison-v2-sorted-comparison.json');
+    const downloadedComparison = JSON.parse(await readBlobText(capturedBlobs[2])) as { id: string }[];
+    expect(downloadedComparison).toHaveLength(65);
+    expect(downloadedComparison[0].id).toBe('ORD-1');
+  });
+
+  it('exports full untruncated Sorted Baseline JSON even when DOM preview is truncated and falls back to safe default filenames when pasted', async () => {
+    const capturedBlobs: Blob[] = [];
+    const capturedDownloads: string[] = [];
+    let urlCounter = 0;
+
+    vi.stubGlobal('URL', {
+      ...URL,
+      createObjectURL: vi.fn((blob: Blob) => {
+        capturedBlobs.push(blob);
+        urlCounter += 1;
+        return `blob:mock-large-${urlCounter}`;
+      }),
+      revokeObjectURL: vi.fn(),
+    });
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (
+      this: HTMLAnchorElement,
+    ) {
+      capturedDownloads.push(this.download);
+    });
+
+    const user = userEvent.setup();
+    render(<App />);
+    await screen.findByDisplayValue('Orders Schema');
+    await user.click(screen.getByRole('button', { name: /json compare/i }));
+
+    const largeRecords = Array.from({ length: 600 }, (_, idx) => ({
+      id: `ITEM-${String(idx + 1).padStart(4, '0')}`,
+      description: 'Large payload line to verify full export alongside truncated DOM preview',
+    }));
+    const largePayload = JSON.stringify(largeRecords);
+
+    await user.click(screen.getByLabelText(/baseline json/i));
+    await user.paste(largePayload);
+    await user.click(screen.getByLabelText(/comparison json/i));
+    await user.paste(largePayload);
+
+    const results = screen.getByRole('region', { name: /diff results/i });
+    await user.click(within(results).getByRole('button', { name: /sorted side-by-side json/i }));
+    expect(
+      within(within(results).getByRole('region', { name: /sorted baseline json/i })).getByRole(
+        'status',
+      ),
+    ).toHaveTextContent(/preview truncated/i);
+
+    await user.click(
+      within(results).getByRole('button', { name: /download sorted baseline json/i }),
+    );
+    expect(capturedDownloads[0]).toBe('baseline-sorted.json');
+    const fullExported = JSON.parse(await readBlobText(capturedBlobs[0])) as { id: string }[];
+    expect(fullExported).toHaveLength(600);
+    expect(fullExported[599].id).toBe('ITEM-0600');
+  });
+
+  it('surfaces an accessible alert when clipboard copy fails and always revokes object URLs even if download click fails', async () => {
+    const revokeObjectURL = vi.fn();
+    vi.stubGlobal('URL', {
+      ...URL,
+      createObjectURL: vi.fn(() => 'blob:mock-fail-cleanup'),
+      revokeObjectURL,
+    });
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {
+      throw new Error('Blocked download');
+    });
+    vi.spyOn(navigator.clipboard, 'writeText').mockRejectedValue(
+      new Error('Clipboard permission denied'),
+    );
+
+    const user = userEvent.setup();
+    render(<App />);
+    await screen.findByDisplayValue('Orders Schema');
+    await user.click(screen.getByRole('button', { name: /json compare/i }));
+
+    await user.click(screen.getByLabelText(/baseline json/i));
+    await user.paste('{"a":1}');
+    await user.click(screen.getByLabelText(/comparison json/i));
+    await user.paste('{"a":2}');
+
+    const results = screen.getByRole('region', { name: /diff results/i });
+    await user.click(within(results).getByRole('button', { name: /copy diff report json/i }));
+    expect(await within(results).findByRole('alert')).toHaveTextContent(
+      /clipboard permission denied/i,
+    );
+
+    await user.click(within(results).getByRole('button', { name: /download sorted baseline json/i }));
+    expect(revokeObjectURL).toHaveBeenCalledWith('blob:mock-fail-cleanup');
+    expect(await within(results).findByRole('alert')).toHaveTextContent(/blocked download/i);
+  });
+});

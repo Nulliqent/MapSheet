@@ -3,6 +3,7 @@ import type {
   ComparedRecord,
   CompareFilterMode,
   CompareResult,
+  CompareResultsViewMode,
   CompareTarget,
   ParsedJsonState,
   SortDirection,
@@ -19,6 +20,8 @@ import {
   sortJsonKeysText,
   validateJsonFile,
 } from '../utils/jsonCompare';
+import { paginateDiffRecords, serializeSortedPayload } from '../utils/jsonCompareExport';
+import { useJsonCompareExports } from './useJsonCompareExports';
 
 export interface JsonCompareState {
   baselineText: string;
@@ -37,8 +40,25 @@ export interface JsonCompareState {
   matchByKey: boolean;
   ignoreKeyOrder: boolean;
   filterMode: CompareFilterMode;
+  resultsView: CompareResultsViewMode;
   compareResult: CompareResult | null;
+  sortedBaselineText: string;
+  sortedComparisonText: string;
   filteredRecords: ComparedRecord[];
+  page: number;
+  totalPages: number;
+  startRow: number;
+  endRow: number;
+  totalFilteredRows: number;
+  pagedRecords: ComparedRecord[];
+  copiedReport: boolean;
+  exportError: string | null;
+  setPage: (nextPage: number) => void;
+  setResultsView: (view: CompareResultsViewMode) => void;
+  copyDiffReport: () => Promise<void>;
+  downloadDiffReport: () => void;
+  downloadSortedBaseline: () => void;
+  downloadSortedComparison: () => void;
   setArrayPath: (path: string | null) => void;
   setSortField: (field: string) => void;
   setSortDirection: (dir: SortDirection) => void;
@@ -76,12 +96,14 @@ export function useJsonCompareState(): JsonCompareState {
   const [comparisonFilename, setComparisonFilename] = useState<string | null>(null);
   const [baselineActionError, setBaselineActionError] = useState<string | null>(null);
   const [comparisonActionError, setComparisonActionError] = useState<string | null>(null);
-  const [arrayPath, setArrayPath] = useState<string | null>(null);
-  const [sortField, setSortField] = useState('');
-  const [sortDirection, setSortDirection] = useState<SortDirection>('asc');
-  const [matchByKey, setMatchByKey] = useState(true);
-  const [ignoreKeyOrder, setIgnoreKeyOrder] = useState(true);
-  const [filterMode, setFilterMode] = useState<CompareFilterMode>('all');
+  const [arrayPath, setArrayPathState] = useState<string | null>(null);
+  const [sortField, setSortFieldState] = useState('');
+  const [sortDirection, setSortDirectionState] = useState<SortDirection>('asc');
+  const [matchByKey, setMatchByKeyState] = useState(true);
+  const [ignoreKeyOrder, setIgnoreKeyOrderState] = useState(true);
+  const [filterMode, setFilterModeState] = useState<CompareFilterMode>('all');
+  const [resultsView, setResultsView] = useState<CompareResultsViewMode>('table');
+  const [pageState, setPageState] = useState(1);
 
   const baselineParsed = useMemo(() => parseJsonInput(baselineText), [baselineText]);
   const comparisonParsed = useMemo(() => parseJsonInput(comparisonText), [comparisonText]);
@@ -116,31 +138,56 @@ export function useJsonCompareState(): JsonCompareState {
     return sortField;
   }, [sortField, compareKeys]);
 
-  const compareResult = useMemo(() => {
-    if (baselineParsed.status !== 'valid' || comparisonParsed.status !== 'valid') {
-      return null;
-    }
-    return compareJsonValues(baselineParsed.value, comparisonParsed.value, {
+  const compareOptions = useMemo(
+    () => ({
       arrayPath: effectiveArrayPath,
       sortField: effectiveSortField,
       sortDirection,
       matchByKey,
       ignoreKeyOrder,
-    });
-  }, [
-    baselineParsed,
-    comparisonParsed,
-    effectiveArrayPath,
-    effectiveSortField,
-    sortDirection,
-    matchByKey,
-    ignoreKeyOrder,
-  ]);
+    }),
+    [effectiveArrayPath, effectiveSortField, sortDirection, matchByKey, ignoreKeyOrder],
+  );
+
+  const compareResult = useMemo(() => {
+    if (baselineParsed.status !== 'valid' || comparisonParsed.status !== 'valid') {
+      return null;
+    }
+    return compareJsonValues(baselineParsed.value, comparisonParsed.value, compareOptions);
+  }, [baselineParsed, comparisonParsed, compareOptions]);
 
   const filteredRecords = useMemo(() => {
     if (!compareResult) return [];
     return filterComparedRecords(compareResult.records, filterMode);
   }, [compareResult, filterMode]);
+
+  const pagination = useMemo(
+    () => paginateDiffRecords(filteredRecords, pageState),
+    [filteredRecords, pageState],
+  );
+
+  const sortedBaselineText = useMemo(
+    () =>
+      compareResult && resultsView === 'json'
+        ? serializeSortedPayload(compareResult.sortedBaseline)
+        : '',
+    [compareResult, resultsView],
+  );
+
+  const sortedComparisonText = useMemo(
+    () =>
+      compareResult && resultsView === 'json'
+        ? serializeSortedPayload(compareResult.sortedComparison)
+        : '',
+    [compareResult, resultsView],
+  );
+
+  const exportsState = useJsonCompareExports({
+    compareResult,
+    compareOptions,
+    baselineFilename,
+    comparisonFilename,
+  });
 
   const setTextFor = (target: CompareTarget, nextText: string) => {
     if (target === 'baseline') setBaselineText(nextText);
@@ -157,15 +204,56 @@ export function useJsonCompareState(): JsonCompareState {
     else setComparisonActionError(err);
   };
 
+  const setPage = (nextPage: number) => {
+    setPageState(Math.min(Math.max(1, nextPage), pagination.totalPages));
+  };
+
+  const resetComparisonViewCursor = () => {
+    setPageState(1);
+    exportsState.clearExportFeedback();
+  };
+
+  const setArrayPath = (path: string | null) => {
+    setArrayPathState(path);
+    resetComparisonViewCursor();
+  };
+
+  const setSortField = (field: string) => {
+    setSortFieldState(field);
+    resetComparisonViewCursor();
+  };
+
+  const setSortDirection = (dir: SortDirection) => {
+    setSortDirectionState(dir);
+    resetComparisonViewCursor();
+  };
+
+  const setMatchByKey = (match: boolean) => {
+    setMatchByKeyState(match);
+    resetComparisonViewCursor();
+  };
+
+  const setIgnoreKeyOrder = (ignore: boolean) => {
+    setIgnoreKeyOrderState(ignore);
+    resetComparisonViewCursor();
+  };
+
+  const setFilterMode = (mode: CompareFilterMode) => {
+    setFilterModeState(mode);
+    resetComparisonViewCursor();
+  };
+
   const updateText = (target: CompareTarget, text: string) => {
     setActionErrorFor(target, null);
     setTextFor(target, text);
+    resetComparisonViewCursor();
   };
 
   const clearTarget = (target: CompareTarget) => {
     setActionErrorFor(target, null);
     setFilenameFor(target, null);
     setTextFor(target, '');
+    resetComparisonViewCursor();
   };
 
   const transformTarget = (target: CompareTarget, fn: (raw: string) => string) => {
@@ -174,6 +262,7 @@ export function useJsonCompareState(): JsonCompareState {
       const next = fn(raw);
       setActionErrorFor(target, null);
       setTextFor(target, next);
+      resetComparisonViewCursor();
     } catch (err: unknown) {
       setActionErrorFor(
         target,
@@ -188,6 +277,7 @@ export function useJsonCompareState(): JsonCompareState {
     setComparisonActionError(null);
     setBaselineText(JSON.stringify(compareResult.sortedBaseline, null, 2));
     setComparisonText(JSON.stringify(compareResult.sortedComparison, null, 2));
+    resetComparisonViewCursor();
   };
 
   const loadFileForTarget = async (target: CompareTarget, file: File) => {
@@ -201,6 +291,7 @@ export function useJsonCompareState(): JsonCompareState {
       setActionErrorFor(target, null);
       setFilenameFor(target, file.name);
       setTextFor(target, content);
+      resetComparisonViewCursor();
     } catch (err: unknown) {
       setActionErrorFor(
         target,
@@ -216,6 +307,7 @@ export function useJsonCompareState(): JsonCompareState {
     setComparisonFilename(baselineFilename);
     setBaselineActionError(comparisonActionError);
     setComparisonActionError(baselineActionError);
+    resetComparisonViewCursor();
   };
 
   return {
@@ -235,8 +327,25 @@ export function useJsonCompareState(): JsonCompareState {
     matchByKey,
     ignoreKeyOrder,
     filterMode,
+    resultsView,
     compareResult,
+    sortedBaselineText,
+    sortedComparisonText,
     filteredRecords,
+    page: pagination.page,
+    totalPages: pagination.totalPages,
+    startRow: pagination.startRow,
+    endRow: pagination.endRow,
+    totalFilteredRows: pagination.totalRows,
+    pagedRecords: pagination.pagedRecords,
+    copiedReport: exportsState.copiedReport,
+    exportError: exportsState.exportError,
+    setPage,
+    setResultsView,
+    copyDiffReport: exportsState.copyDiffReport,
+    downloadDiffReport: exportsState.downloadDiffReport,
+    downloadSortedBaseline: exportsState.downloadSortedBaseline,
+    downloadSortedComparison: exportsState.downloadSortedComparison,
     setArrayPath,
     setSortField,
     setSortDirection,

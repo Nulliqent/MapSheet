@@ -65,24 +65,15 @@ export function JsonDiffRecordRow({ record }: JsonDiffRecordRowProps) {
   const keyedDiffs = buildKeyedFieldDiffs(record.key, record.fieldDiffs);
 
   return (
-    <div
-      className="px-4 py-2.5 text-xs"
-      style={{ borderColor: 'var(--ms-border)' }}
-    >
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex flex-wrap items-center gap-2">
+    <tr className="border-b align-top text-xs" style={{ borderColor: 'var(--ms-border)' }}>
+      <td className="px-4 py-2.5 whitespace-nowrap">
+        <div className="flex flex-wrap items-center gap-1.5">
           <span
             data-testid="diff-record-key"
             className="ms-mono font-semibold"
             style={{ color: 'var(--ms-fg)' }}
           >
             {record.key}
-          </span>
-          <span
-            className="ms-mono rounded px-1.5 py-0.5 text-[10px] font-semibold"
-            style={{ backgroundColor: meta.bg, color: meta.fg }}
-          >
-            {meta.label}
           </span>
           {record.duplicateWarning && (
             <span
@@ -101,45 +92,62 @@ export function JsonDiffRecordRow({ record }: JsonDiffRecordRowProps) {
             </span>
           )}
         </div>
-        <span className="ms-mono text-[11px]" style={{ color: 'var(--ms-fg-muted)' }}>
-          {record.fieldDiffs.length}{' '}
-          {record.fieldDiffs.length === 1 ? 'difference' : 'differences'}
-        </span>
-      </div>
+      </td>
 
-      {keyedDiffs.length > 0 && (
-        <ul className="mt-2 space-y-1">
-          {keyedDiffs.map(({ key, diff }) => (
-            <li
-              key={key}
-              className="flex flex-wrap items-baseline gap-2 rounded border px-2.5 py-1.5 ms-mono text-[11px]"
-              style={{
-                backgroundColor: 'var(--ms-ground)',
-                borderColor: 'var(--ms-border)',
-              }}
-            >
-              <span
-                className="font-semibold uppercase text-[10px]"
-                style={{ color: KIND_COLOR[diff.kind] }}
+      <td className="px-4 py-2.5 whitespace-nowrap">
+        <div className="flex items-center gap-2">
+          <span
+            className="ms-mono rounded px-1.5 py-0.5 text-[10px] font-semibold"
+            style={{ backgroundColor: meta.bg, color: meta.fg }}
+          >
+            {meta.label}
+          </span>
+          <span className="ms-mono text-[11px]" style={{ color: 'var(--ms-fg-muted)' }}>
+            {record.fieldDiffs.length}{' '}
+            {record.fieldDiffs.length === 1 ? 'difference' : 'differences'}
+          </span>
+        </div>
+      </td>
+
+      <td className="px-4 py-2.5">
+        {keyedDiffs.length === 0 ? (
+          <span className="ms-mono text-[11px]" style={{ color: 'var(--ms-fg-muted)' }}>
+            No field differences
+          </span>
+        ) : (
+          <ul className="space-y-1">
+            {keyedDiffs.map(({ key, diff }) => (
+              <li
+                key={key}
+                className="flex flex-wrap items-baseline gap-2 rounded border px-2.5 py-1 ms-mono text-[11px]"
+                style={{
+                  backgroundColor: 'var(--ms-ground)',
+                  borderColor: 'var(--ms-border)',
+                }}
               >
-                {diff.kind}
-              </span>
-              <span className="font-semibold" style={{ color: 'var(--ms-fg)' }}>
-                {diff.path}
-              </span>
-              <span style={{ color: 'var(--ms-danger)' }}>
-                {formatDiffValue(diff.before)}
-              </span>
-              <span aria-hidden="true" style={{ color: 'var(--ms-fg-muted)' }}>
-                →
-              </span>
-              <span style={{ color: 'var(--ms-success)' }}>
-                {formatDiffValue(diff.after)}
-              </span>
-            </li>
-          ))}
-        </ul>
-      )}
-    </div>
+                <span
+                  className="font-semibold uppercase text-[10px]"
+                  style={{ color: KIND_COLOR[diff.kind] }}
+                >
+                  {diff.kind}
+                </span>
+                <span className="font-semibold" style={{ color: 'var(--ms-fg)' }}>
+                  {diff.path}
+                </span>
+                <span style={{ color: 'var(--ms-danger)' }}>
+                  {formatDiffValue(diff.before)}
+                </span>
+                <span aria-hidden="true" style={{ color: 'var(--ms-fg-muted)' }}>
+                  →
+                </span>
+                <span style={{ color: 'var(--ms-success)' }}>
+                  {formatDiffValue(diff.after)}
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </td>
+    </tr>
   );
 }
