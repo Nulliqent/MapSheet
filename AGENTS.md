@@ -4,6 +4,7 @@
 - **Architecture & boundaries**: Read [docs/ARCHITECTURE.md](./docs/ARCHITECTURE.md) before adding or modifying modules, API routes, storage, or Docker config; update it in the same change whenever those boundaries shift.
 - **Decision history**: Check [docs/adr/](./docs/adr/) before altering runtime, Excel processing, or persistence choices; supersede the ADR when a decision changes.
 - **Coding standards (SOLID)**: Read [docs/CODING_STANDARDS.md](./docs/CODING_STANDARDS.md) before writing, modifying, or reviewing backend or frontend code; apply SOLID principles to all new and touched code.
+- **Git & branching**: Read [docs/GIT_CONVENTIONS.md](./docs/GIT_CONVENTIONS.md) before creating branches, committing changes, or opening pull requests; every commit, branch, and PR title must follow Conventional Commits v1.0.0.
 - **Product & UI design**: Read [PRODUCT.md](./PRODUCT.md) and [.impeccable/surfaces/workspace.md](./.impeccable/surfaces/workspace.md) before building or editing frontend UI; write `DESIGN.md` from the finished build.
 
 ## Agent skills
