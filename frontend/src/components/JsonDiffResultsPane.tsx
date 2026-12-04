@@ -1,57 +1,23 @@
+import type { ReactNode } from 'react';
 import { AlertCircle, Code2, Table2 } from 'lucide-react';
-import type {
-  ComparedRecord,
-  CompareFilterMode,
-  CompareResultsViewMode,
-} from '../types/jsonCompare';
-import { JsonCompareExportControls } from './JsonCompareExportControls';
-import { JsonDiffRecordTable } from './JsonDiffRecordTable';
-import { JsonSortedSideBySideView } from './JsonSortedSideBySideView';
+import type { CompareResultsViewMode } from '../types/jsonCompare';
 
 interface JsonDiffResultsPaneProps {
-  records: ComparedRecord[];
-  filterMode: CompareFilterMode;
   resultsView: CompareResultsViewMode;
   onResultsViewChange: (view: CompareResultsViewMode) => void;
-  sortedBaselineText: string;
-  sortedComparisonText: string;
-  baselineFilename: string | null;
-  comparisonFilename: string | null;
-  copiedReport: boolean;
-  exportError: string | null;
-  onCopyDiffReport: () => void;
-  onDownloadDiffReport: () => void;
-  onDownloadSortedBaseline: () => void;
-  onDownloadSortedComparison: () => void;
-  page: number;
-  totalPages: number;
-  startRow: number;
-  endRow: number;
   totalRows: number;
-  onPageChange: (nextPage: number) => void;
+  exportError: string | null;
+  exportControls: ReactNode;
+  children: ReactNode;
 }
 
 export function JsonDiffResultsPane({
-  records,
-  filterMode,
   resultsView,
   onResultsViewChange,
-  sortedBaselineText,
-  sortedComparisonText,
-  baselineFilename,
-  comparisonFilename,
-  copiedReport,
-  exportError,
-  onCopyDiffReport,
-  onDownloadDiffReport,
-  onDownloadSortedBaseline,
-  onDownloadSortedComparison,
-  page,
-  totalPages,
-  startRow,
-  endRow,
   totalRows,
-  onPageChange,
+  exportError,
+  exportControls,
+  children,
 }: JsonDiffResultsPaneProps) {
   return (
     <section
@@ -112,13 +78,7 @@ export function JsonDiffResultsPane({
           </span>
         </div>
 
-        <JsonCompareExportControls
-          copiedReport={copiedReport}
-          onCopyDiffReport={onCopyDiffReport}
-          onDownloadDiffReport={onDownloadDiffReport}
-          onDownloadSortedBaseline={onDownloadSortedBaseline}
-          onDownloadSortedComparison={onDownloadSortedComparison}
-        />
+        {exportControls}
       </div>
 
       {exportError && (
@@ -136,25 +96,7 @@ export function JsonDiffResultsPane({
         </div>
       )}
 
-      {resultsView === 'table' ? (
-        <JsonDiffRecordTable
-          records={records}
-          filterMode={filterMode}
-          page={page}
-          totalPages={totalPages}
-          startRow={startRow}
-          endRow={endRow}
-          totalRows={totalRows}
-          onPageChange={onPageChange}
-        />
-      ) : (
-        <JsonSortedSideBySideView
-          baselineText={sortedBaselineText}
-          comparisonText={sortedComparisonText}
-          baselineFilename={baselineFilename}
-          comparisonFilename={comparisonFilename}
-        />
-      )}
+      {children}
     </section>
   );
 }

@@ -1,41 +1,18 @@
+import type { ReactNode } from 'react';
 import { ArrowLeftRight, GitCompare } from 'lucide-react';
-import type { SortDirection } from '../types/jsonCompare';
-import { JsonCompareSortBar } from './JsonCompareSortBar';
 
 interface JsonCompareToolbarProps {
-  arrayPaths: string[];
-  arrayPath: string | null;
-  compareKeys: string[];
-  sortField: string;
-  sortDirection: SortDirection;
-  matchByKey: boolean;
   ignoreKeyOrder: boolean;
-  canApplySort: boolean;
-  onArrayPathChange: (path: string | null) => void;
-  onSortFieldChange: (field: string) => void;
-  onSortDirectionChange: (dir: SortDirection) => void;
-  onMatchByKeyChange: (match: boolean) => void;
   onToggleIgnoreKeyOrder: (next: boolean) => void;
-  onApplySortToEditors: () => void;
   onSwap: () => void;
+  sortBar?: ReactNode;
 }
 
 export function JsonCompareToolbar({
-  arrayPaths,
-  arrayPath,
-  compareKeys,
-  sortField,
-  sortDirection,
-  matchByKey,
   ignoreKeyOrder,
-  canApplySort,
-  onArrayPathChange,
-  onSortFieldChange,
-  onSortDirectionChange,
-  onMatchByKeyChange,
   onToggleIgnoreKeyOrder,
-  onApplySortToEditors,
   onSwap,
+  sortBar,
 }: JsonCompareToolbarProps) {
   return (
     <section
@@ -105,20 +82,7 @@ export function JsonCompareToolbar({
         </div>
       </div>
 
-      <JsonCompareSortBar
-        arrayPaths={arrayPaths}
-        arrayPath={arrayPath}
-        compareKeys={compareKeys}
-        sortField={sortField}
-        sortDirection={sortDirection}
-        matchByKey={matchByKey}
-        canApplySort={canApplySort}
-        onArrayPathChange={onArrayPathChange}
-        onSortFieldChange={onSortFieldChange}
-        onSortDirectionChange={onSortDirectionChange}
-        onMatchByKeyChange={onMatchByKeyChange}
-        onApplySortToEditors={onApplySortToEditors}
-      />
+      {sortBar}
     </section>
   );
 }

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { CompareOptions, CompareResult } from '../types/jsonCompare';
+import type { CompareOptions, CompareResult, CompareTarget } from '../types/jsonCompare';
+import { toErrorMessage } from '../utils/jsonCompare';
 import {
   buildDiffReportFilename,
   buildSortedJsonFilename,
@@ -42,36 +43,48 @@ export function useJsonCompareExports({
     }
   }, []);
 
+  const runExportAction = useCallback(
+    async (fallbackMessage: string, action: () => Promise<void> | void): Promise<boolean> => {
+      setExportError(null);
+      try {
+        await action();
+        return true;
+      } catch (err: unknown) {
+        setExportError(toErrorMessage(err, fallbackMessage));
+        return false;
+      }
+    },
+    [],
+  );
+
   const copyDiffReport = useCallback(async () => {
     if (!compareResult) return;
-    setExportError(null);
-    try {
-      const reportText = serializeDiffReport(
-        compareResult,
-        compareOptions,
-        baselineFilename,
-        comparisonFilename,
-      );
-      await navigator.clipboard.writeText(reportText);
-      setCopiedReport(true);
-      if (copyTimerRef.current !== null) {
-        window.clearTimeout(copyTimerRef.current);
-      }
-      copyTimerRef.current = window.setTimeout(() => {
-        setCopiedReport(false);
-        copyTimerRef.current = null;
-      }, 2000);
-    } catch (err: unknown) {
-      setExportError(
-        err instanceof Error ? err.message : 'Failed to copy Diff Report JSON to clipboard.',
-      );
+    const ok = await runExportAction(
+      'Failed to copy Diff Report JSON to clipboard.',
+      async () => {
+        const reportText = serializeDiffReport(
+          compareResult,
+          compareOptions,
+          baselineFilename,
+          comparisonFilename,
+        );
+        await navigator.clipboard.writeText(reportText);
+      },
+    );
+    if (!ok) return;
+    setCopiedReport(true);
+    if (copyTimerRef.current !== null) {
+      window.clearTimeout(copyTimerRef.current);
     }
-  }, [compareResult, compareOptions, baselineFilename, comparisonFilename]);
+    copyTimerRef.current = window.setTimeout(() => {
+      setCopiedReport(false);
+      copyTimerRef.current = null;
+    }, 2000);
+  }, [compareResult, compareOptions, baselineFilename, comparisonFilename, runExportAction]);
 
   const downloadDiffReport = useCallback(() => {
     if (!compareResult) return;
-    setExportError(null);
-    try {
+    void runExportAction('Failed to download Diff Report JSON.', () => {
       const reportText = serializeDiffReport(
         compareResult,
         compareOptions,
@@ -80,38 +93,36 @@ export function useJsonCompareExports({
       );
       const filename = buildDiffReportFilename(baselineFilename, comparisonFilename);
       downloadJsonFile(reportText, filename);
-    } catch (err: unknown) {
-      setExportError(
-        err instanceof Error ? err.message : 'Failed to download Diff Report JSON.',
-      );
-    }
-  }, [compareResult, compareOptions, baselineFilename, comparisonFilename]);
+    });
+  }, [compareResult, compareOptions, baselineFilename, comparisonFilename, runExportAction]);
 
-  const downloadSortedBaseline = useCallback(() => {
-    if (!compareResult) return;
-    setExportError(null);
-    try {
-      const filename = buildSortedJsonFilename(baselineFilename, 'baseline');
-      downloadJsonFile(serializeSortedPayload(compareResult.sortedBaseline), filename);
-    } catch (err: unknown) {
-      setExportError(
-        err instanceof Error ? err.message : 'Failed to download Sorted Baseline JSON.',
-      );
-    }
-  }, [compareResult, baselineFilename]);
+  const downloadSortedTarget = useCallback(
+    (target: CompareTarget) => {
+      if (!compareResult) return;
+      const isBaseline = target === 'baseline';
+      const sourceFilename = isBaseline ? baselineFilename : comparisonFilename;
+      const payload = isBaseline
+        ? compareResult.sortedBaseline
+        : compareResult.sortedComparison;
+      const label = isBaseline ? 'Sorted Baseline JSON' : 'Sorted Comparison JSON';
 
-  const downloadSortedComparison = useCallback(() => {
-    if (!compareResult) return;
-    setExportError(null);
-    try {
-      const filename = buildSortedJsonFilename(comparisonFilename, 'comparison');
-      downloadJsonFile(serializeSortedPayload(compareResult.sortedComparison), filename);
-    } catch (err: unknown) {
-      setExportError(
-        err instanceof Error ? err.message : 'Failed to download Sorted Comparison JSON.',
-      );
-    }
-  }, [compareResult, comparisonFilename]);
+      void runExportAction(`Failed to download ${label}.`, () => {
+        const filename = buildSortedJsonFilename(sourceFilename, target);
+        downloadJsonFile(serializeSortedPayload(payload), filename);
+      });
+    },
+    [compareResult, baselineFilename, comparisonFilename, runExportAction],
+  );
+
+  const downloadSortedBaseline = useCallback(
+    () => downloadSortedTarget('baseline'),
+    [downloadSortedTarget],
+  );
+
+  const downloadSortedComparison = useCallback(
+    () => downloadSortedTarget('comparison'),
+    [downloadSortedTarget],
+  );
 
   return {
     copiedReport,

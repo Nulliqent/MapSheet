@@ -80,3 +80,64 @@ export interface DiffReportPayload {
   };
   records: DiffReportRecord[];
 }
+
+export interface JsonCompareControlsSlice {
+  arrayPaths: string[];
+  arrayPath: string | null;
+  compareKeys: string[];
+  sortField: string;
+  sortDirection: SortDirection;
+  matchByKey: boolean;
+  ignoreKeyOrder: boolean;
+  canApplySort: boolean;
+  onArrayPathChange: (path: string | null) => void;
+  onSortFieldChange: (field: string) => void;
+  onSortDirectionChange: (dir: SortDirection) => void;
+  onMatchByKeyChange: (match: boolean) => void;
+  onToggleIgnoreKeyOrder: (ignore: boolean) => void;
+  onApplySortToEditors: () => void;
+  onSwapTargets: () => void;
+}
+
+export interface JsonEditorPaneSlice {
+  text: string;
+  filename: string | null;
+  parsed: ParsedJsonState;
+  error: string | null;
+}
+
+export interface JsonCompareEditorsSlice {
+  baseline: JsonEditorPaneSlice;
+  comparison: JsonEditorPaneSlice;
+  onUpdateText: (target: CompareTarget, text: string) => void;
+  onLoadFile: (target: CompareTarget, file: File) => void;
+  onFormat: (target: CompareTarget) => void;
+  onMinify: (target: CompareTarget) => void;
+  onSortKeys: (target: CompareTarget) => void;
+  onClear: (target: CompareTarget) => void;
+}
+
+export interface JsonCompareResultsSlice {
+  compareResult: CompareResult | null;
+  filterMode: CompareFilterMode;
+  resultsView: CompareResultsViewMode;
+  sortedBaselineText: string;
+  sortedComparisonText: string;
+  sortedBaselineError: string | null;
+  sortedComparisonError: string | null;
+  pagedRecords: ComparedRecord[];
+  page: number;
+  totalPages: number;
+  startRow: number;
+  endRow: number;
+  totalFilteredRows: number;
+  copiedReport: boolean;
+  exportError: string | null;
+  onFilterModeChange: (mode: CompareFilterMode) => void;
+  onResultsViewChange: (view: CompareResultsViewMode) => void;
+  onPageChange: (nextPage: number) => void;
+  onCopyDiffReport: () => void;
+  onDownloadDiffReport: () => void;
+  onDownloadSortedBaseline: () => void;
+  onDownloadSortedComparison: () => void;
+}

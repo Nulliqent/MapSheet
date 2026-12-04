@@ -1,9 +1,12 @@
+import { useState } from 'react';
 import type {
   ComparedRecord,
   CompareRecordStatus,
-  FieldDiffKind,
+  FieldDiff,
 } from '../types/jsonCompare';
-import { formatDiffValue } from '../utils/jsonCompare';
+import { FieldDiffList, MAX_VISIBLE_FIELD_DIFFS } from './FieldDiffList';
+
+export { MAX_VISIBLE_FIELD_DIFFS } from './FieldDiffList';
 
 interface JsonDiffRecordRowProps {
   record: ComparedRecord;
@@ -35,34 +38,34 @@ const STATUS_META: Record<
   },
 };
 
-const KIND_COLOR: Record<FieldDiffKind, string> = {
-  changed: 'var(--ms-warning)',
-  added: 'var(--ms-primary)',
-  removed: 'var(--ms-danger)',
-};
-
 const WARNING_PILL_STYLE = {
   backgroundColor: 'var(--ms-warning-soft)',
   borderColor: 'var(--ms-warning)',
   color: 'var(--ms-warning)',
 };
 
-function buildKeyedFieldDiffs(recordKey: string, diffs: ComparedRecord['fieldDiffs']) {
-  const counts = new Map<string, number>();
-  return diffs.map((diff) => {
-    const base = `${recordKey}::${diff.path}::${diff.kind}`;
-    const occurrence = counts.get(base) ?? 0;
-    counts.set(base, occurrence + 1);
-    return {
-      key: occurrence === 0 ? base : `${base}#${occurrence}`,
-      diff,
-    };
-  });
-}
-
 export function JsonDiffRecordRow({ record }: JsonDiffRecordRowProps) {
+  const [expandedLimit, setExpandedLimit] = useState<{
+    diffsRef: FieldDiff[];
+    limit: number;
+  }>({
+    diffsRef: record.fieldDiffs,
+    limit: MAX_VISIBLE_FIELD_DIFFS,
+  });
+
+  const visibleLimit =
+    expandedLimit.diffsRef === record.fieldDiffs
+      ? expandedLimit.limit
+      : MAX_VISIBLE_FIELD_DIFFS;
+
   const meta = STATUS_META[record.status];
-  const keyedDiffs = buildKeyedFieldDiffs(record.key, record.fieldDiffs);
+
+  const handleShowMore = () => {
+    setExpandedLimit({
+      diffsRef: record.fieldDiffs,
+      limit: visibleLimit + MAX_VISIBLE_FIELD_DIFFS,
+    });
+  };
 
   return (
     <tr className="border-b align-top text-xs" style={{ borderColor: 'var(--ms-border)' }}>
@@ -110,43 +113,12 @@ export function JsonDiffRecordRow({ record }: JsonDiffRecordRowProps) {
       </td>
 
       <td className="px-4 py-2.5">
-        {keyedDiffs.length === 0 ? (
-          <span className="ms-mono text-[11px]" style={{ color: 'var(--ms-fg-muted)' }}>
-            No field differences
-          </span>
-        ) : (
-          <ul className="space-y-1">
-            {keyedDiffs.map(({ key, diff }) => (
-              <li
-                key={key}
-                className="flex flex-wrap items-baseline gap-2 rounded border px-2.5 py-1 ms-mono text-[11px]"
-                style={{
-                  backgroundColor: 'var(--ms-ground)',
-                  borderColor: 'var(--ms-border)',
-                }}
-              >
-                <span
-                  className="font-semibold uppercase text-[10px]"
-                  style={{ color: KIND_COLOR[diff.kind] }}
-                >
-                  {diff.kind}
-                </span>
-                <span className="font-semibold" style={{ color: 'var(--ms-fg)' }}>
-                  {diff.path}
-                </span>
-                <span style={{ color: 'var(--ms-danger)' }}>
-                  {formatDiffValue(diff.before)}
-                </span>
-                <span aria-hidden="true" style={{ color: 'var(--ms-fg-muted)' }}>
-                  →
-                </span>
-                <span style={{ color: 'var(--ms-success)' }}>
-                  {formatDiffValue(diff.after)}
-                </span>
-              </li>
-            ))}
-          </ul>
-        )}
+        <FieldDiffList
+          recordKey={record.key}
+          fieldDiffs={record.fieldDiffs}
+          visibleLimit={visibleLimit}
+          onShowMore={handleShowMore}
+        />
       </td>
     </tr>
   );

@@ -1,20 +1,16 @@
-import { useEffect, useMemo, useState } from 'react';
-import { apiClient } from './api/client';
+import { useCallback, useEffect, useState } from 'react';
+import { ExcelWorkflowStep } from './components/ExcelWorkflowStep';
 import { HeaderShell } from './components/HeaderShell';
 import { JsonCompareStep } from './components/JsonCompareStep';
-import { MapFieldsStep } from './components/MapFieldsStep';
-import { PreviewExportStep } from './components/PreviewExportStep';
-import { TargetSchemaStep } from './components/TargetSchemaStep';
-import { UploadTablesStep } from './components/UploadTablesStep';
 import { useJsonCompareState } from './hooks/useJsonCompareState';
 import { DEFAULT_STEP4_SETTINGS } from './hooks/usePreviewExportState';
+import { useTargetSchemas } from './hooks/useTargetSchemas';
 import { countUnconfirmedMerges } from './utils/tableCleanup';
 import type {
   FieldMappingRule,
   SelectedSourceTable,
   SendToCompareTarget,
   Step4PreviewSettings,
-  TargetSchema,
   ThemeMode,
   UploadedSourceFile,
   WorkspaceStep,
@@ -29,69 +25,60 @@ function getInitialTheme(): ThemeMode {
   return stored === 'dark' ? 'dark' : 'light';
 }
 
+function hasUnconfirmedTableMerges(selectedTables: SelectedSourceTable[]): boolean {
+  return selectedTables.some(
+    (t) => countUnconfirmedMerges(t.merged_regions, t.merge_rules).total > 0,
+  );
+}
+
+function canProceedFromStep(
+  activeStep: WorkspaceStep,
+  selectedSchemaId: string | null,
+  selectedTables: SelectedSourceTable[],
+): boolean {
+  if (activeStep === 1) return Boolean(selectedSchemaId);
+  if (activeStep === 2) {
+    return selectedTables.length > 0 && !hasUnconfirmedTableMerges(selectedTables);
+  }
+  return true;
+}
+
+function resolveCompareTarget(
+  target: SendToCompareTarget,
+  hasBaselineData: boolean,
+): CompareTarget {
+  if (target !== 'auto') return target;
+  return hasBaselineData ? 'comparison' : 'baseline';
+}
+
 export default function App() {
   const [theme, setTheme] = useState<ThemeMode>(getInitialTheme);
   const [activeTool, setActiveTool] = useState<WorkspaceTool>('excel-to-json');
   const [activeStep, setActiveStep] = useState<WorkspaceStep>(1);
-  const [schemas, setSchemas] = useState<TargetSchema[]>([]);
-  const [selectedSchemaId, setSelectedSchemaId] = useState<string | null>(null);
-  const [loadingSchemas, setLoadingSchemas] = useState(true);
   const [uploadedFiles, setUploadedFiles] = useState<UploadedSourceFile[]>([]);
   const [selectedTables, setSelectedTables] = useState<SelectedSourceTable[]>([]);
   const [tableMappings, setTableMappings] = useState<Record<string, FieldMappingRule[]>>({});
   const [step4Settings, setStep4Settings] = useState<Step4PreviewSettings>(DEFAULT_STEP4_SETTINGS);
-  const compareState = useJsonCompareState();
-  const hasBaselineData = compareState.baselineText.trim().length > 0;
 
-  const selectedSchema = useMemo(
-    () => schemas.find((s) => s.id === selectedSchemaId) ?? null,
-    [schemas, selectedSchemaId],
-  );
+  const resetStep4Page = useCallback(() => {
+    setStep4Settings((prev) => ({ ...prev, page: 1 }));
+  }, []);
+
+  const schemaState = useTargetSchemas(resetStep4Page);
+  const compareState = useJsonCompareState();
 
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme);
     localStorage.setItem(THEME_STORAGE_KEY, theme);
   }, [theme]);
 
-  useEffect(() => {
-    let active = true;
-    apiClient
-      .listSchemas()
-      .then((list) => {
-        if (!active) return;
-        setSchemas(list);
-        if (list.length > 0) {
-          setSelectedSchemaId(list[0].id);
-        }
-      })
-      .finally(() => {
-        if (active) setLoadingSchemas(false);
-      });
-    return () => {
-      active = false;
-    };
-  }, []);
-
   const handleToggleTheme = () => {
     setTheme((prev) => (prev === 'light' ? 'dark' : 'light'));
   };
 
-  const handleSchemasChanged = (next: TargetSchema[], selectId?: string | null) => {
-    setSchemas(next);
-    if (selectId !== undefined) {
-      setSelectedSchemaId(selectId);
-      setStep4Settings((prev) => ({ ...prev, page: 1 }));
-    }
-  };
-
-  const handleSelectSchema = (id: string) => {
-    setSelectedSchemaId(id);
-    setStep4Settings((prev) => ({ ...prev, page: 1 }));
-  };
-
   const handleStep2TablesChange = (next: SelectedSourceTable[]) => {
     setSelectedTables(next);
-    setStep4Settings((prev) => ({ ...prev, page: 1 }));
+    resetStep4Page();
   };
 
   const handleSendToJsonCompare = (
@@ -99,26 +86,16 @@ export default function App() {
     target: SendToCompareTarget,
     filename: string,
   ) => {
-    const resolvedTarget: CompareTarget =
-      target === 'auto' ? (hasBaselineData ? 'comparison' : 'baseline') : target;
+    const resolvedTarget = resolveCompareTarget(target, compareState.hasBaselineData);
     compareState.loadPayloadForTarget(resolvedTarget, jsonText, filename);
     setActiveTool('json-compare');
   };
 
-  const hasUnconfirmedMerges = useMemo(
-    () =>
-      selectedTables.some(
-        (t) => countUnconfirmedMerges(t.merged_regions, t.merge_rules).total > 0,
-      ),
-    [selectedTables],
+  const canProceed = canProceedFromStep(
+    activeStep,
+    schemaState.selectedSchemaId,
+    selectedTables,
   );
-
-  const canProceed =
-    activeStep === 1
-      ? Boolean(selectedSchemaId)
-      : activeStep === 2
-        ? selectedTables.length > 0 && !hasUnconfirmedMerges
-        : true;
 
   return (
     <div className="flex h-full flex-col">
@@ -134,53 +111,32 @@ export default function App() {
       />
 
       {activeTool === 'excel-to-json' ? (
-        <>
-          {activeStep === 1 && (
-            <TargetSchemaStep
-              schemas={schemas}
-              selectedSchemaId={selectedSchemaId}
-              loading={loadingSchemas}
-              onSelectSchema={handleSelectSchema}
-              onSchemasChanged={handleSchemasChanged}
-            />
-          )}
-
-          {activeStep === 2 && (
-            <UploadTablesStep
-              selectedSchemaId={selectedSchemaId}
-              uploadedFiles={uploadedFiles}
-              selectedTables={selectedTables}
-              onUploadedFilesChange={setUploadedFiles}
-              onSelectedTablesChange={handleStep2TablesChange}
-            />
-          )}
-
-          {activeStep === 3 && (
-            <MapFieldsStep
-              schema={selectedSchema}
-              selectedTables={selectedTables}
-              tableMappings={tableMappings}
-              onTableMappingsChange={setTableMappings}
-              onGoToStep={setActiveStep}
-            />
-          )}
-
-          {activeStep === 4 && (
-            <PreviewExportStep
-              schema={selectedSchema}
-              selectedTables={selectedTables}
-              tableMappings={tableMappings}
-              hasBaselineData={hasBaselineData}
-              step4Settings={step4Settings}
-              onStep4SettingsChange={setStep4Settings}
-              onSelectedTablesChange={setSelectedTables}
-              onGoToStep={setActiveStep}
-              onSendToJsonCompare={handleSendToJsonCompare}
-            />
-          )}
-        </>
+        <ExcelWorkflowStep
+          activeStep={activeStep}
+          schemas={schemaState.schemas}
+          selectedSchemaId={schemaState.selectedSchemaId}
+          selectedSchema={schemaState.selectedSchema}
+          loadingSchemas={schemaState.loadingSchemas}
+          uploadedFiles={uploadedFiles}
+          selectedTables={selectedTables}
+          tableMappings={tableMappings}
+          hasBaselineData={compareState.hasBaselineData}
+          step4Settings={step4Settings}
+          onSelectSchema={schemaState.handleSelectSchema}
+          onSchemasChanged={schemaState.handleSchemasChanged}
+          onUploadedFilesChange={setUploadedFiles}
+          onSelectedTablesChange={handleStep2TablesChange}
+          onTableMappingsChange={setTableMappings}
+          onStep4SettingsChange={setStep4Settings}
+          onGoToStep={setActiveStep}
+          onSendToJsonCompare={handleSendToJsonCompare}
+        />
       ) : (
-        <JsonCompareStep compareState={compareState} />
+        <JsonCompareStep
+          controls={compareState.controls}
+          editors={compareState.editors}
+          results={compareState.results}
+        />
       )}
     </div>
   );

@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { AlertTriangle, FileJson2 } from 'lucide-react';
+import { AlertCircle, AlertTriangle, FileJson2 } from 'lucide-react';
 import type { CompareTarget } from '../types/jsonCompare';
 import { buildTruncatedJsonPreview } from '../utils/jsonCompareExport';
 import { tokenColor } from '../utils/jsonPreview';
@@ -10,12 +10,23 @@ interface SortedJsonPaneProps {
   badge: 'A' | 'B';
   filename: string | null;
   jsonText: string;
+  error?: string | null;
 }
 
 const NUMBER_FMT = new Intl.NumberFormat('en-US');
 
-function SortedJsonPane({ target, title, badge, filename, jsonText }: SortedJsonPaneProps) {
-  const preview = useMemo(() => buildTruncatedJsonPreview(jsonText), [jsonText]);
+function SortedJsonPane({
+  target,
+  title,
+  badge,
+  filename,
+  jsonText,
+  error = null,
+}: SortedJsonPaneProps) {
+  const preview = useMemo(
+    () => (error ? null : buildTruncatedJsonPreview(jsonText)),
+    [error, jsonText],
+  );
 
   return (
     <section
@@ -62,11 +73,26 @@ function SortedJsonPane({ target, title, badge, filename, jsonText }: SortedJson
           )}
         </div>
         <span className="ms-mono text-[11px]" style={{ color: 'var(--ms-fg-muted)' }}>
-          {NUMBER_FMT.format(preview.totalChars)} chars
+          {preview ? `${NUMBER_FMT.format(preview.totalChars)} chars` : 'Preview unavailable'}
         </span>
       </div>
 
-      {preview.truncated && (
+      {error && (
+        <div
+          role="alert"
+          className="flex items-center gap-2 border-b px-3 py-2 text-xs font-medium"
+          style={{
+            backgroundColor: 'var(--ms-danger-soft)',
+            borderColor: 'var(--ms-danger)',
+            color: 'var(--ms-danger)',
+          }}
+        >
+          <AlertCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
+          <span>{error}</span>
+        </div>
+      )}
+
+      {preview?.truncated && (
         <div
           role="status"
           className="flex items-center gap-2 border-b px-3 py-1.5 text-[11px] font-medium"
@@ -92,7 +118,7 @@ function SortedJsonPane({ target, title, badge, filename, jsonText }: SortedJson
           data-testid={`sorted-${target}-json`}
           className="ms-mono m-0 whitespace-pre text-xs leading-relaxed"
         >
-          {preview.tokens.map((tok) => (
+          {preview?.tokens.map((tok) => (
             <span key={tok.offset} style={{ color: tokenColor(tok.type) }}>
               {tok.text}
             </span>
@@ -106,6 +132,8 @@ function SortedJsonPane({ target, title, badge, filename, jsonText }: SortedJson
 interface JsonSortedSideBySideViewProps {
   baselineText: string;
   comparisonText: string;
+  baselineError?: string | null;
+  comparisonError?: string | null;
   baselineFilename: string | null;
   comparisonFilename: string | null;
 }
@@ -113,6 +141,8 @@ interface JsonSortedSideBySideViewProps {
 export function JsonSortedSideBySideView({
   baselineText,
   comparisonText,
+  baselineError = null,
+  comparisonError = null,
   baselineFilename,
   comparisonFilename,
 }: JsonSortedSideBySideViewProps) {
@@ -124,6 +154,7 @@ export function JsonSortedSideBySideView({
         badge="A"
         filename={baselineFilename}
         jsonText={baselineText}
+        error={baselineError}
       />
       <SortedJsonPane
         target="comparison"
@@ -131,6 +162,7 @@ export function JsonSortedSideBySideView({
         badge="B"
         filename={comparisonFilename}
         jsonText={comparisonText}
+        error={comparisonError}
       />
     </div>
   );

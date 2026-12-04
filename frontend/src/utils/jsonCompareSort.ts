@@ -5,6 +5,7 @@ import type {
 } from '../types/jsonCompare';
 
 export const MAX_JSON_DEPTH = 64;
+export const MAX_DISCOVERED_PATHS = 500;
 
 const DANGEROUS_PATH_SEGMENTS = new Set(['__proto__', 'constructor', 'prototype']);
 const NATURAL_CHUNK_RE = /(\d+)/;
@@ -100,8 +101,11 @@ function collectArrayPaths(
   depth: number,
   found: Set<string>,
 ): void {
-  if (depth > MAX_JSON_DEPTH || !isPlainObject(value)) return;
+  if (depth > MAX_JSON_DEPTH || found.size >= MAX_DISCOVERED_PATHS || !isPlainObject(value)) {
+    return;
+  }
   for (const key of Object.keys(value)) {
+    if (found.size >= MAX_DISCOVERED_PATHS) break;
     if (isUnsafePathSegment(key)) continue;
     const child = getSafeOwnValue(value, key);
     const nextPath = prefix ? `${prefix}.${key}` : key;
@@ -120,7 +124,9 @@ export function discoverWrapperArrayPaths(baseline: unknown, comparison: unknown
   const paths = new Set<string>();
   collectArrayPaths(baseline, '', 0, paths);
   collectArrayPaths(comparison, '', 0, paths);
-  return Array.from(paths).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+  return Array.from(paths)
+    .slice(0, MAX_DISCOVERED_PATHS)
+    .sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
 }
 
 function collectLeafPaths(
@@ -129,8 +135,11 @@ function collectLeafPaths(
   depth: number,
   found: Set<string>,
 ): void {
-  if (depth > MAX_JSON_DEPTH || !isPlainObject(value)) return;
+  if (depth > MAX_JSON_DEPTH || found.size >= MAX_DISCOVERED_PATHS || !isPlainObject(value)) {
+    return;
+  }
   for (const key of Object.keys(value)) {
+    if (found.size >= MAX_DISCOVERED_PATHS) break;
     if (isUnsafePathSegment(key)) continue;
     const child = getSafeOwnValue(value, key);
     const nextPath = prefix ? `${prefix}.${key}` : key;
@@ -148,12 +157,14 @@ export function discoverCompareKeys(
 ): string[] {
   const keys = new Set<string>();
   for (const item of baselineArr) {
+    if (keys.size >= MAX_DISCOVERED_PATHS) break;
     collectLeafPaths(item, '', 0, keys);
   }
   for (const item of comparisonArr) {
+    if (keys.size >= MAX_DISCOVERED_PATHS) break;
     collectLeafPaths(item, '', 0, keys);
   }
-  return Array.from(keys);
+  return Array.from(keys).slice(0, MAX_DISCOVERED_PATHS);
 }
 
 function compareDigitChunks(a: string, b: string): number {
@@ -168,6 +179,19 @@ function compareDigitChunks(a: string, b: string): number {
   return 0;
 }
 
+function compareNaturalChunk(chunkA: string, chunkB: string): number {
+  if (chunkA === chunkB) return 0;
+  if (DIGITS_ONLY_RE.test(chunkA) && DIGITS_ONLY_RE.test(chunkB)) {
+    return compareDigitChunks(chunkA, chunkB);
+  }
+  const lowerA = chunkA.toLowerCase();
+  const lowerB = chunkB.toLowerCase();
+  if (lowerA !== lowerB) {
+    return lowerA < lowerB ? -1 : 1;
+  }
+  return chunkA < chunkB ? -1 : 1;
+}
+
 export function compareStringsNatural(a: string, b: string): number {
   if (a === b) return 0;
   const partsA = a.split(NATURAL_CHUNK_RE);
@@ -175,21 +199,8 @@ export function compareStringsNatural(a: string, b: string): number {
   const limit = Math.min(partsA.length, partsB.length);
 
   for (let i = 0; i < limit; i += 1) {
-    const chunkA = partsA[i];
-    const chunkB = partsB[i];
-    if (chunkA === chunkB) continue;
-
-    if (DIGITS_ONLY_RE.test(chunkA) && DIGITS_ONLY_RE.test(chunkB)) {
-      const digitCmp = compareDigitChunks(chunkA, chunkB);
-      if (digitCmp !== 0) return digitCmp;
-      continue;
-    }
-    const lowerA = chunkA.toLowerCase();
-    const lowerB = chunkB.toLowerCase();
-    if (lowerA !== lowerB) {
-      return lowerA < lowerB ? -1 : 1;
-    }
-    return chunkA < chunkB ? -1 : 1;
+    const cmp = compareNaturalChunk(partsA[i], partsB[i]);
+    if (cmp !== 0) return cmp;
   }
 
   return a < b ? -1 : 1;
@@ -200,6 +211,22 @@ function getSortTypeRank(value: unknown): number {
   if (typeof value === 'number') return 1;
   if (typeof value === 'string') return 2;
   return 3;
+}
+
+function safeFallbackString(value: unknown): string {
+  try {
+    return String(value);
+  } catch {
+    return '[unserializable]';
+  }
+}
+
+function safeSerializeForSort(value: unknown): string {
+  try {
+    return JSON.stringify(value) ?? '';
+  } catch {
+    return safeFallbackString(value);
+  }
 }
 
 function comparePresentValues(a: unknown, b: unknown): number {
@@ -216,7 +243,7 @@ function comparePresentValues(a: unknown, b: unknown): number {
   if (typeof a === 'string' && typeof b === 'string') {
     return compareStringsNatural(a, b);
   }
-  return compareStringsNatural(JSON.stringify(a) ?? '', JSON.stringify(b) ?? '');
+  return compareStringsNatural(safeSerializeForSort(a), safeSerializeForSort(b));
 }
 
 export function isMissingCompareKey(value: unknown): boolean {
@@ -258,12 +285,28 @@ interface CanonicalKeyInfo {
   typedText: string;
 }
 
+function safeQuoteString(value: string): string {
+  try {
+    return JSON.stringify(value);
+  } catch {
+    return `"${value.slice(0, 400)}…"`;
+  }
+}
+
+function safeSerializeForKey(value: unknown): string {
+  try {
+    return JSON.stringify(value) ?? safeFallbackString(value);
+  } catch {
+    return safeFallbackString(value);
+  }
+}
+
 function toCanonicalKeyInfo(value: unknown): CanonicalKeyInfo {
   if (typeof value === 'string') {
     return {
       canonical: `s:${value}`,
       baseText: value === '' ? '""' : value,
-      typedText: JSON.stringify(value),
+      typedText: safeQuoteString(value),
     };
   }
   if (typeof value === 'number') {
@@ -281,7 +324,7 @@ function toCanonicalKeyInfo(value: unknown): CanonicalKeyInfo {
       typedText: `${String(value)} (boolean)`,
     };
   }
-  const serialized = JSON.stringify(value) ?? String(value);
+  const serialized = safeSerializeForKey(value);
   return {
     canonical: `o:${serialized}`,
     baseText: serialized,

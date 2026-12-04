@@ -6,8 +6,11 @@ import type {
   DiffReportPayload,
   DiffReportRecord,
 } from '../types/jsonCompare';
-import { slugifyFilename, tokenizeJson } from './jsonPreview';
+import { downloadJsonFile, slugifyFilename, tokenizeJson } from './jsonPreview';
 import type { JsonToken } from './jsonPreview';
+import { toErrorMessage } from './jsonCompare';
+
+export { downloadJsonFile };
 
 export const DIFF_PAGE_SIZE = 50;
 export const MAX_JSON_PREVIEW_CHARS = 50_000;
@@ -39,7 +42,30 @@ export function paginateDiffRecords(
 }
 
 export function serializeSortedPayload(payload: unknown): string {
-  return JSON.stringify(payload, null, 2);
+  try {
+    return JSON.stringify(payload, null, 2);
+  } catch (err: unknown) {
+    if (err instanceof RangeError) {
+      throw new Error('Sorted JSON payload exceeds browser serialization limits.');
+    }
+    throw err;
+  }
+}
+
+export interface SerializedPreviewResult {
+  text: string;
+  error: string | null;
+}
+
+export function serializeSortedPayloadPreview(payload: unknown): SerializedPreviewResult {
+  try {
+    return { text: serializeSortedPayload(payload), error: null };
+  } catch (err: unknown) {
+    return {
+      text: '',
+      error: toErrorMessage(err, 'Sorted JSON preview unavailable: payload exceeds browser limits.'),
+    };
+  }
 }
 
 export interface TruncatedJsonPreview {
@@ -158,26 +184,16 @@ export function serializeDiffReport(
   baselineFilename: string | null,
   comparisonFilename: string | null,
 ): string {
-  return JSON.stringify(
-    buildDiffReport(result, options, baselineFilename, comparisonFilename),
-    null,
-    2,
-  );
-}
-
-export function downloadJsonFile(jsonText: string, filename: string): void {
-  const blob = new Blob([jsonText], { type: 'application/json' });
-  const url = URL.createObjectURL(blob);
-  const anchor = document.createElement('a');
   try {
-    anchor.href = url;
-    anchor.download = filename;
-    document.body.appendChild(anchor);
-    anchor.click();
-  } finally {
-    if (anchor.parentNode) {
-      anchor.parentNode.removeChild(anchor);
+    return JSON.stringify(
+      buildDiffReport(result, options, baselineFilename, comparisonFilename),
+      null,
+      2,
+    );
+  } catch (err: unknown) {
+    if (err instanceof RangeError) {
+      throw new Error('Diff Report JSON exceeds browser serialization limits.');
     }
-    URL.revokeObjectURL(url);
+    throw err;
   }
 }

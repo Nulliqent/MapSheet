@@ -30,6 +30,7 @@ export {
   getValueAtPath,
   hasOwnKey,
   isPlainObject,
+  MAX_DISCOVERED_PATHS,
   MAX_JSON_DEPTH,
   setSafeOwnProperty,
   setValueAtPath,
@@ -37,6 +38,10 @@ export {
 } from './jsonCompareSort';
 
 export const MAX_JSON_FILE_BYTES = 20 * 1024 * 1024;
+
+export function toErrorMessage(err: unknown, fallback: string): string {
+  return err instanceof Error ? err.message : fallback;
+}
 
 export function parseJsonInput(raw: string): ParsedJsonState {
   if (raw.trim() === '') {
@@ -91,12 +96,30 @@ export function sortKeysDeep(value: unknown, depth = 0): unknown {
   return value;
 }
 
+function safeStringifyEditorText(value: unknown, indent?: number): string {
+  try {
+    const text = JSON.stringify(value, null, indent);
+    if (text === undefined) {
+      throw new Error('Unable to serialize JSON payload.');
+    }
+    if (text.length > MAX_JSON_FILE_BYTES) {
+      throw new Error('Resulting JSON exceeds the 20 MB maximum size limit.');
+    }
+    return text;
+  } catch (err: unknown) {
+    if (err instanceof RangeError) {
+      throw new Error('JSON payload exceeds browser serialization limits.');
+    }
+    throw err;
+  }
+}
+
 export function formatJsonText(raw: string): string {
   const parsed = parseJsonInput(raw);
   if (parsed.status !== 'valid') {
     throw new Error(parsed.status === 'invalid' ? parsed.error : 'JSON input is empty.');
   }
-  return JSON.stringify(parsed.value, null, 2);
+  return safeStringifyEditorText(parsed.value, 2);
 }
 
 export function minifyJsonText(raw: string): string {
@@ -104,7 +127,7 @@ export function minifyJsonText(raw: string): string {
   if (parsed.status !== 'valid') {
     throw new Error(parsed.status === 'invalid' ? parsed.error : 'JSON input is empty.');
   }
-  return JSON.stringify(parsed.value);
+  return safeStringifyEditorText(parsed.value);
 }
 
 export function sortJsonKeysText(raw: string): string {
@@ -112,7 +135,7 @@ export function sortJsonKeysText(raw: string): string {
   if (parsed.status !== 'valid') {
     throw new Error(parsed.status === 'invalid' ? parsed.error : 'JSON input is empty.');
   }
-  return JSON.stringify(sortKeysDeep(parsed.value), null, 2);
+  return safeStringifyEditorText(sortKeysDeep(parsed.value), 2);
 }
 
 export function validateJsonFile(file: File): string | null {
@@ -121,9 +144,13 @@ export function validateJsonFile(file: File): string | null {
     return `File "${file.name}" (${sizeMb} MB) exceeds the 20 MB size limit.`;
   }
   const hasJsonExt = file.name.toLowerCase().endsWith('.json');
+  const mime = file.type.split(';')[0].trim().toLowerCase();
   const hasAllowedMime =
-    !file.type || file.type.includes('json') || file.type.startsWith('text/');
-  if (!hasJsonExt && !hasAllowedMime) {
+    mime === '' ||
+    mime === 'application/json' ||
+    mime === 'text/json' ||
+    (mime.includes('/') && mime.endsWith('+json'));
+  if (!hasJsonExt || !hasAllowedMime) {
     return `Unsupported file "${file.name}". Upload a .json file.`;
   }
   return null;
@@ -141,56 +168,77 @@ function hasSharedKeyOrderMismatch(
   return { mismatch, sharedA, sharedB };
 }
 
-function diffObjects(
+interface DiffContext {
+  options: CompareOptions;
+  diffs: FieldDiff[];
+}
+
+function joinFieldPath(prefix: string, key: string): string {
+  return prefix ? `${prefix}.${key}` : key;
+}
+
+function collectAddedKeys(
   a: Record<string, unknown>,
   b: Record<string, unknown>,
   prefix: string,
-  depth: number,
-  options: CompareOptions,
   diffs: FieldDiff[],
-): boolean {
-  const keysA = Object.keys(a);
-  const keysB = Object.keys(b);
-  let depthExceeded = false;
-
-  for (const key of keysA) {
-    const fieldPath = prefix ? `${prefix}.${key}` : key;
-    if (!hasOwnKey(b, key)) {
-      diffs.push({
-        path: fieldPath,
-        kind: 'removed',
-        before: getSafeOwnValue(a, key),
-        after: undefined,
-      });
-    } else if (
-      diffValues(getSafeOwnValue(a, key), getSafeOwnValue(b, key), fieldPath, depth + 1, options, diffs)
-    ) {
-      depthExceeded = true;
-    }
-  }
-
-  for (const key of keysB) {
+): void {
+  for (const key of Object.keys(b)) {
     if (!hasOwnKey(a, key)) {
-      const fieldPath = prefix ? `${prefix}.${key}` : key;
       diffs.push({
-        path: fieldPath,
+        path: joinFieldPath(prefix, key),
         kind: 'added',
         before: undefined,
         after: getSafeOwnValue(b, key),
       });
     }
   }
+}
 
-  if (!options.ignoreKeyOrder) {
-    const order = hasSharedKeyOrderMismatch(keysA, keysB, a, b);
-    if (order.mismatch) {
-      diffs.push({
-        path: prefix ? `${prefix}.(key order)` : '(key order)',
-        kind: 'changed',
-        before: order.sharedA.join(', '),
-        after: order.sharedB.join(', '),
+function appendKeyOrderDiff(
+  a: Record<string, unknown>,
+  b: Record<string, unknown>,
+  prefix: string,
+  diffs: FieldDiff[],
+): void {
+  const order = hasSharedKeyOrderMismatch(Object.keys(a), Object.keys(b), a, b);
+  if (!order.mismatch) return;
+  diffs.push({
+    path: joinFieldPath(prefix, '(key order)'),
+    kind: 'changed',
+    before: order.sharedA.join(', '),
+    after: order.sharedB.join(', '),
+  });
+}
+
+function diffObjects(
+  a: Record<string, unknown>,
+  b: Record<string, unknown>,
+  prefix: string,
+  depth: number,
+  ctx: DiffContext,
+): boolean {
+  let depthExceeded = false;
+
+  for (const key of Object.keys(a)) {
+    const fieldPath = joinFieldPath(prefix, key);
+    if (!hasOwnKey(b, key)) {
+      ctx.diffs.push({
+        path: fieldPath,
+        kind: 'removed',
+        before: getSafeOwnValue(a, key),
+        after: undefined,
       });
+    } else if (
+      diffValues(getSafeOwnValue(a, key), getSafeOwnValue(b, key), fieldPath, depth + 1, ctx)
+    ) {
+      depthExceeded = true;
     }
+  }
+
+  collectAddedKeys(a, b, prefix, ctx.diffs);
+  if (!ctx.options.ignoreKeyOrder) {
+    appendKeyOrderDiff(a, b, prefix, ctx.diffs);
   }
 
   return depthExceeded;
@@ -201,8 +249,7 @@ function diffArrays(
   b: unknown[],
   prefix: string,
   depth: number,
-  options: CompareOptions,
-  diffs: FieldDiff[],
+  ctx: DiffContext,
 ): boolean {
   const maxLen = Math.max(a.length, b.length);
   let depthExceeded = false;
@@ -210,10 +257,10 @@ function diffArrays(
   for (let i = 0; i < maxLen; i += 1) {
     const itemPath = prefix ? `${prefix}[${i}]` : `[${i}]`;
     if (i >= b.length) {
-      diffs.push({ path: itemPath, kind: 'removed', before: a[i], after: undefined });
+      ctx.diffs.push({ path: itemPath, kind: 'removed', before: a[i], after: undefined });
     } else if (i >= a.length) {
-      diffs.push({ path: itemPath, kind: 'added', before: undefined, after: b[i] });
-    } else if (diffValues(a[i], b[i], itemPath, depth + 1, options, diffs)) {
+      ctx.diffs.push({ path: itemPath, kind: 'added', before: undefined, after: b[i] });
+    } else if (diffValues(a[i], b[i], itemPath, depth + 1, ctx)) {
       depthExceeded = true;
     }
   }
@@ -226,11 +273,10 @@ function diffValues(
   b: unknown,
   path: string,
   depth: number,
-  options: CompareOptions,
-  diffs: FieldDiff[],
+  ctx: DiffContext,
 ): boolean {
   if (depth > MAX_JSON_DEPTH) {
-    diffs.push({
+    ctx.diffs.push({
       path: path || '$',
       kind: 'changed',
       before: `[Max depth ${MAX_JSON_DEPTH} exceeded]`,
@@ -239,13 +285,13 @@ function diffValues(
     return true;
   }
   if (isPlainObject(a) && isPlainObject(b)) {
-    return diffObjects(a, b, path, depth, options, diffs);
+    return diffObjects(a, b, path, depth, ctx);
   }
   if (Array.isArray(a) && Array.isArray(b)) {
-    return diffArrays(a, b, path, depth, options, diffs);
+    return diffArrays(a, b, path, depth, ctx);
   }
   if (a !== b) {
-    diffs.push({ path: path || '$', kind: 'changed', before: a, after: b });
+    ctx.diffs.push({ path: path || '$', kind: 'changed', before: a, after: b });
   }
   return false;
 }
@@ -282,7 +328,7 @@ function compareArrayPairByIndex(
       continue;
     }
     const fieldDiffs: FieldDiff[] = [];
-    if (diffValues(baselineArr[i], comparisonArr[i], '', 1, options, fieldDiffs)) {
+    if (diffValues(baselineArr[i], comparisonArr[i], '', 1, { options, diffs: fieldDiffs })) {
       depthExceeded = true;
     }
     records.push({
@@ -335,55 +381,64 @@ function buildSortedPayload(
   return result;
 }
 
-export function compareJsonValues(
-  baseline: unknown,
-  comparison: unknown,
+interface TargetComparisonOutcome {
+  records: ComparedRecord[];
+  depthExceeded: boolean;
+  duplicateKeyCount: number;
+  missingKeyCount: number;
+  sortedArrA: unknown[] | null;
+  sortedArrB: unknown[] | null;
+}
+
+function compareArrayTargets(
+  targetA: unknown[],
+  targetB: unknown[],
   options: CompareOptions,
-): CompareResult {
-  const targetA = options.arrayPath ? getValueAtPath(baseline, options.arrayPath) : baseline;
-  const targetB = options.arrayPath ? getValueAtPath(comparison, options.arrayPath) : comparison;
+): TargetComparisonOutcome {
+  const sortedArrA = sortArrayByKey(targetA, options.sortField, options.sortDirection);
+  const sortedArrB = sortArrayByKey(targetB, options.sortField, options.sortDirection);
 
-  let records: ComparedRecord[];
-  let depthExceeded = false;
-  let duplicateKeyCount = 0;
-  let missingKeyCount = 0;
-  let sortedArrA: unknown[] | null = null;
-  let sortedArrB: unknown[] | null = null;
+  if (options.sortField && options.matchByKey) {
+    const keyed = compareArraysByKey(
+      sortedArrA,
+      sortedArrB,
+      options.sortField,
+      options.sortDirection,
+      (a, b) => {
+        const fieldDiffs: FieldDiff[] = [];
+        const exceeded = diffValues(a, b, '', 1, { options, diffs: fieldDiffs });
+        return { fieldDiffs, depthExceeded: exceeded };
+      },
+    );
+    return { ...keyed, sortedArrA, sortedArrB };
+  }
 
+  const indexRes = compareArrayPairByIndex(sortedArrA, sortedArrB, options);
+  const keyCounts = options.sortField
+    ? countMissingKeyItems(sortedArrA, sortedArrB, options.sortField)
+    : { duplicateKeyCount: 0, missingKeyCount: 0 };
+
+  return {
+    records: indexRes.records,
+    depthExceeded: indexRes.depthExceeded,
+    ...keyCounts,
+    sortedArrA,
+    sortedArrB,
+  };
+}
+
+function compareResolvedTargets(
+  targetA: unknown,
+  targetB: unknown,
+  options: CompareOptions,
+): TargetComparisonOutcome {
   if (Array.isArray(targetA) && Array.isArray(targetB)) {
-    sortedArrA = sortArrayByKey(targetA, options.sortField, options.sortDirection);
-    sortedArrB = sortArrayByKey(targetB, options.sortField, options.sortDirection);
-
-    if (options.sortField && options.matchByKey) {
-      const keyedRes = compareArraysByKey(
-        sortedArrA,
-        sortedArrB,
-        options.sortField,
-        options.sortDirection,
-        (a, b) => {
-          const fieldDiffs: FieldDiff[] = [];
-          const exceeded = diffValues(a, b, '', 1, options, fieldDiffs);
-          return { fieldDiffs, depthExceeded: exceeded };
-        },
-      );
-      records = keyedRes.records;
-      duplicateKeyCount = keyedRes.duplicateKeyCount;
-      missingKeyCount = keyedRes.missingKeyCount;
-      depthExceeded = keyedRes.depthExceeded;
-    } else {
-      const indexRes = compareArrayPairByIndex(sortedArrA, sortedArrB, options);
-      records = indexRes.records;
-      depthExceeded = indexRes.depthExceeded;
-      if (options.sortField) {
-        const keyCounts = countMissingKeyItems(sortedArrA, sortedArrB, options.sortField);
-        duplicateKeyCount = keyCounts.duplicateKeyCount;
-        missingKeyCount = keyCounts.missingKeyCount;
-      }
-    }
-  } else {
-    const fieldDiffs: FieldDiff[] = [];
-    depthExceeded = diffValues(targetA, targetB, '', 0, options, fieldDiffs);
-    records = [
+    return compareArrayTargets(targetA, targetB, options);
+  }
+  const fieldDiffs: FieldDiff[] = [];
+  const depthExceeded = diffValues(targetA, targetB, '', 0, { options, diffs: fieldDiffs });
+  return {
+    records: [
       {
         key: 'Root',
         status: fieldDiffs.length === 0 ? 'identical' : 'changed',
@@ -391,39 +446,54 @@ export function compareJsonValues(
         comparison: targetB,
         fieldDiffs,
       },
-    ];
-  }
+    ],
+    depthExceeded,
+    duplicateKeyCount: 0,
+    missingKeyCount: 0,
+    sortedArrA: null,
+    sortedArrB: null,
+  };
+}
+
+export function compareJsonValues(
+  baseline: unknown,
+  comparison: unknown,
+  options: CompareOptions,
+): CompareResult {
+  const targetA = options.arrayPath ? getValueAtPath(baseline, options.arrayPath) : baseline;
+  const targetB = options.arrayPath ? getValueAtPath(comparison, options.arrayPath) : comparison;
+  const outcome = compareResolvedTargets(targetA, targetB, options);
 
   const canSortKeys =
-    !depthExceeded && !exceedsMaxDepth(baseline) && !exceedsMaxDepth(comparison);
+    !outcome.depthExceeded && !exceedsMaxDepth(baseline) && !exceedsMaxDepth(comparison);
   const sortedBaseline = buildSortedPayload(
     baseline,
-    sortedArrA,
+    outcome.sortedArrA,
     options.arrayPath,
     options.ignoreKeyOrder,
     canSortKeys,
   );
   const sortedComparison = buildSortedPayload(
     comparison,
-    sortedArrB,
+    outcome.sortedArrB,
     options.arrayPath,
     options.ignoreKeyOrder,
     canSortKeys,
   );
 
-  const counts = summarizeCounts(records);
+  const counts = summarizeCounts(outcome.records);
   const isIdentical =
-    !depthExceeded && counts.changed === 0 && counts.added === 0 && counts.removed === 0;
+    !outcome.depthExceeded && counts.changed === 0 && counts.added === 0 && counts.removed === 0;
 
   return {
     isIdentical,
     counts,
-    duplicateKeyCount,
-    missingKeyCount,
+    duplicateKeyCount: outcome.duplicateKeyCount,
+    missingKeyCount: outcome.missingKeyCount,
     sortedBaseline,
     sortedComparison,
-    records,
-    depthExceeded,
+    records: outcome.records,
+    depthExceeded: outcome.depthExceeded,
   };
 }
 
@@ -442,17 +512,122 @@ export function filterComparedRecords(
 
 const MAX_DISPLAY_VALUE_CHARS = 400;
 
+interface SnippetBuilder {
+  chunks: string[];
+  length: number;
+  budget: number;
+  truncated: boolean;
+}
+
+function safeJsonStringLiteral(value: string): string {
+  const sliced =
+    value.length > MAX_DISPLAY_VALUE_CHARS ? value.slice(0, MAX_DISPLAY_VALUE_CHARS) : value;
+  try {
+    return JSON.stringify(sliced);
+  } catch {
+    return `"${sliced}"`;
+  }
+}
+
+function pushSnippet(builder: SnippetBuilder, piece: string): boolean {
+  builder.chunks.push(piece);
+  builder.length += piece.length;
+  if (builder.length >= builder.budget) {
+    builder.truncated = true;
+    return true;
+  }
+  return false;
+}
+
+function appendBoundedArray(arr: unknown[], builder: SnippetBuilder, depth: number): void {
+  if (pushSnippet(builder, '[')) return;
+  for (let i = 0; i < arr.length; i += 1) {
+    if (i > 0 && pushSnippet(builder, ',')) return;
+    appendBoundedValue(arr[i] === undefined ? null : arr[i], builder, depth + 1);
+    if (builder.truncated) return;
+  }
+  pushSnippet(builder, ']');
+}
+
+function appendBoundedObject(
+  obj: Record<string, unknown>,
+  builder: SnippetBuilder,
+  depth: number,
+): void {
+  if (pushSnippet(builder, '{')) return;
+  let first = true;
+  for (const key of Object.keys(obj)) {
+    const val = getSafeOwnValue(obj, key);
+    if (val === undefined) continue;
+    if (!first && pushSnippet(builder, ',')) return;
+    first = false;
+    if (pushSnippet(builder, `${safeJsonStringLiteral(key)}:`)) return;
+    appendBoundedValue(val, builder, depth + 1);
+    if (builder.truncated) return;
+  }
+  pushSnippet(builder, '}');
+}
+
+function appendBoundedScalar(value: unknown, builder: SnippetBuilder): boolean {
+  if (value === null) {
+    pushSnippet(builder, 'null');
+    return true;
+  }
+  if (typeof value === 'string') {
+    if (value.length > MAX_DISPLAY_VALUE_CHARS) {
+      builder.truncated = true;
+    }
+    pushSnippet(builder, safeJsonStringLiteral(value));
+    return true;
+  }
+  if (typeof value === 'number' || typeof value === 'boolean') {
+    pushSnippet(builder, String(value));
+    return true;
+  }
+  return false;
+}
+
+function appendBoundedValue(value: unknown, builder: SnippetBuilder, depth: number): void {
+  if (builder.truncated || appendBoundedScalar(value, builder)) return;
+  if (depth > MAX_JSON_DEPTH) {
+    pushSnippet(builder, '"[Max depth]"');
+    return;
+  }
+  if (Array.isArray(value)) {
+    appendBoundedArray(value, builder, depth);
+    return;
+  }
+  if (isPlainObject(value)) {
+    appendBoundedObject(value, builder, depth);
+    return;
+  }
+  try {
+    pushSnippet(builder, JSON.stringify(value) ?? String(value));
+  } catch {
+    pushSnippet(builder, '[Unserializable]');
+  }
+}
+
 export function formatDiffValue(value: unknown): string {
   if (value === undefined) return '(missing)';
   if (value === null) return 'null';
-  const raw =
-    typeof value === 'string'
-      ? JSON.stringify(value)
-      : typeof value === 'number' || typeof value === 'boolean'
-        ? String(value)
-        : JSON.stringify(value);
-  if (raw.length > MAX_DISPLAY_VALUE_CHARS) {
-    return `${raw.slice(0, MAX_DISPLAY_VALUE_CHARS)}…`;
+  if (typeof value === 'number' || typeof value === 'boolean') {
+    return String(value);
   }
-  return raw;
+  try {
+    const builder: SnippetBuilder = {
+      chunks: [],
+      length: 0,
+      budget: MAX_DISPLAY_VALUE_CHARS + 1,
+      truncated: false,
+    };
+    appendBoundedValue(value, builder, 0);
+    const raw = builder.chunks.join('');
+    if (raw.length > MAX_DISPLAY_VALUE_CHARS || builder.truncated) {
+      return `${raw.slice(0, MAX_DISPLAY_VALUE_CHARS)}…`;
+    }
+    return raw;
+  } catch {
+    return '[Unserializable value]';
+  }
 }

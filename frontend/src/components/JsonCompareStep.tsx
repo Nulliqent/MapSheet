@@ -1,96 +1,122 @@
-import type { JsonCompareState } from '../hooks/useJsonCompareState';
+import type {
+  CompareTarget,
+  JsonCompareControlsSlice,
+  JsonCompareEditorsSlice,
+  JsonCompareResultsSlice,
+} from '../types/jsonCompare';
+import { JsonCompareExportControls } from './JsonCompareExportControls';
+import { JsonCompareSortBar } from './JsonCompareSortBar';
 import { JsonCompareSummaryBar } from './JsonCompareSummaryBar';
 import { JsonCompareToolbar } from './JsonCompareToolbar';
+import { JsonDiffRecordTable } from './JsonDiffRecordTable';
 import { JsonDiffResultsPane } from './JsonDiffResultsPane';
 import { JsonEditorPane } from './JsonEditorPane';
+import { JsonSortedSideBySideView } from './JsonSortedSideBySideView';
 
 interface JsonCompareStepProps {
-  compareState: JsonCompareState;
+  controls: JsonCompareControlsSlice;
+  editors: JsonCompareEditorsSlice;
+  results: JsonCompareResultsSlice;
 }
 
-export function JsonCompareStep({ compareState }: JsonCompareStepProps) {
+const EDITOR_PANES: { target: CompareTarget; title: string; badge: 'A' | 'B' }[] = [
+  { target: 'baseline', title: 'Baseline JSON', badge: 'A' },
+  { target: 'comparison', title: 'Comparison JSON', badge: 'B' },
+];
+
+export function JsonCompareStep({ controls, editors, results }: JsonCompareStepProps) {
   return (
     <main className="flex min-h-0 flex-1 flex-col overflow-y-auto p-4 gap-4">
       <JsonCompareToolbar
-        arrayPaths={compareState.arrayPaths}
-        arrayPath={compareState.arrayPath}
-        compareKeys={compareState.compareKeys}
-        sortField={compareState.sortField}
-        sortDirection={compareState.sortDirection}
-        matchByKey={compareState.matchByKey}
-        ignoreKeyOrder={compareState.ignoreKeyOrder}
-        canApplySort={Boolean(compareState.compareResult && !compareState.compareResult.depthExceeded)}
-        onArrayPathChange={compareState.setArrayPath}
-        onSortFieldChange={compareState.setSortField}
-        onSortDirectionChange={compareState.setSortDirection}
-        onMatchByKeyChange={compareState.setMatchByKey}
-        onToggleIgnoreKeyOrder={compareState.setIgnoreKeyOrder}
-        onApplySortToEditors={compareState.applySortToEditors}
-        onSwap={compareState.swapTargets}
+        ignoreKeyOrder={controls.ignoreKeyOrder}
+        onToggleIgnoreKeyOrder={controls.onToggleIgnoreKeyOrder}
+        onSwap={controls.onSwapTargets}
+        sortBar={
+          <JsonCompareSortBar
+            arrayPaths={controls.arrayPaths}
+            arrayPath={controls.arrayPath}
+            compareKeys={controls.compareKeys}
+            sortField={controls.sortField}
+            sortDirection={controls.sortDirection}
+            matchByKey={controls.matchByKey}
+            canApplySort={controls.canApplySort}
+            onArrayPathChange={controls.onArrayPathChange}
+            onSortFieldChange={controls.onSortFieldChange}
+            onSortDirectionChange={controls.onSortDirectionChange}
+            onMatchByKeyChange={controls.onMatchByKeyChange}
+            onApplySortToEditors={controls.onApplySortToEditors}
+          />
+        }
       />
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-        <JsonEditorPane
-          target="baseline"
-          title="Baseline JSON"
-          badge="A"
-          value={compareState.baselineText}
-          filename={compareState.baselineFilename}
-          parsed={compareState.baselineParsed}
-          error={compareState.baselineError}
-          onChange={(text) => compareState.updateText('baseline', text)}
-          onFileLoad={(file) => void compareState.loadFileForTarget('baseline', file)}
-          onFormat={() => compareState.formatTarget('baseline')}
-          onMinify={() => compareState.minifyTarget('baseline')}
-          onSortKeys={() => compareState.sortKeysTarget('baseline')}
-          onClear={() => compareState.clearTarget('baseline')}
-        />
-        <JsonEditorPane
-          target="comparison"
-          title="Comparison JSON"
-          badge="B"
-          value={compareState.comparisonText}
-          filename={compareState.comparisonFilename}
-          parsed={compareState.comparisonParsed}
-          error={compareState.comparisonError}
-          onChange={(text) => compareState.updateText('comparison', text)}
-          onFileLoad={(file) => void compareState.loadFileForTarget('comparison', file)}
-          onFormat={() => compareState.formatTarget('comparison')}
-          onMinify={() => compareState.minifyTarget('comparison')}
-          onSortKeys={() => compareState.sortKeysTarget('comparison')}
-          onClear={() => compareState.clearTarget('comparison')}
-        />
+        {EDITOR_PANES.map(({ target, title, badge }) => {
+          const pane = target === 'baseline' ? editors.baseline : editors.comparison;
+          return (
+            <JsonEditorPane
+              key={target}
+              target={target}
+              title={title}
+              badge={badge}
+              value={pane.text}
+              filename={pane.filename}
+              parsed={pane.parsed}
+              error={pane.error}
+              onChange={(text) => editors.onUpdateText(target, text)}
+              onFileLoad={(file) => editors.onLoadFile(target, file)}
+              onFormat={() => editors.onFormat(target)}
+              onMinify={() => editors.onMinify(target)}
+              onSortKeys={() => editors.onSortKeys(target)}
+              onClear={() => editors.onClear(target)}
+            />
+          );
+        })}
       </div>
 
-      {compareState.compareResult && (
+      {results.compareResult && (
         <>
           <JsonCompareSummaryBar
-            result={compareState.compareResult}
-            filterMode={compareState.filterMode}
-            onFilterModeChange={compareState.setFilterMode}
+            result={results.compareResult}
+            filterMode={results.filterMode}
+            onFilterModeChange={results.onFilterModeChange}
           />
           <JsonDiffResultsPane
-            records={compareState.pagedRecords}
-            filterMode={compareState.filterMode}
-            resultsView={compareState.resultsView}
-            onResultsViewChange={compareState.setResultsView}
-            sortedBaselineText={compareState.sortedBaselineText}
-            sortedComparisonText={compareState.sortedComparisonText}
-            baselineFilename={compareState.baselineFilename}
-            comparisonFilename={compareState.comparisonFilename}
-            copiedReport={compareState.copiedReport}
-            exportError={compareState.exportError}
-            onCopyDiffReport={() => void compareState.copyDiffReport()}
-            onDownloadDiffReport={compareState.downloadDiffReport}
-            onDownloadSortedBaseline={compareState.downloadSortedBaseline}
-            onDownloadSortedComparison={compareState.downloadSortedComparison}
-            page={compareState.page}
-            totalPages={compareState.totalPages}
-            startRow={compareState.startRow}
-            endRow={compareState.endRow}
-            totalRows={compareState.totalFilteredRows}
-            onPageChange={compareState.setPage}
-          />
+            resultsView={results.resultsView}
+            onResultsViewChange={results.onResultsViewChange}
+            totalRows={results.totalFilteredRows}
+            exportError={results.exportError}
+            exportControls={
+              <JsonCompareExportControls
+                copiedReport={results.copiedReport}
+                onCopyDiffReport={results.onCopyDiffReport}
+                onDownloadDiffReport={results.onDownloadDiffReport}
+                onDownloadSortedBaseline={results.onDownloadSortedBaseline}
+                onDownloadSortedComparison={results.onDownloadSortedComparison}
+              />
+            }
+          >
+            {results.resultsView === 'table' ? (
+              <JsonDiffRecordTable
+                records={results.pagedRecords}
+                filterMode={results.filterMode}
+                page={results.page}
+                totalPages={results.totalPages}
+                startRow={results.startRow}
+                endRow={results.endRow}
+                totalRows={results.totalFilteredRows}
+                onPageChange={results.onPageChange}
+              />
+            ) : (
+              <JsonSortedSideBySideView
+                baselineText={results.sortedBaselineText}
+                comparisonText={results.sortedComparisonText}
+                baselineError={results.sortedBaselineError}
+                comparisonError={results.sortedComparisonError}
+                baselineFilename={editors.baseline.filename}
+                comparisonFilename={editors.comparison.filename}
+              />
+            )}
+          </JsonDiffResultsPane>
         </>
       )}
     </main>

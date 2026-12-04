@@ -6,6 +6,7 @@ import type {
   MergeFillRules,
   RawPreviewRow,
   RowIgnoreRules,
+  SelectedSourceTable,
 } from '../types/domain';
 
 export function createDefaultMergeRules(): MergeFillRules {
@@ -398,4 +399,48 @@ export function computePopoverRuleInfo(
     matchingCount,
     displayValue: cellInfo.isEmpty ? '(empty)' : `"${cellInfo.display}"`,
   };
+}
+
+export function removeManualRowFromTables(
+  tables: SelectedSourceTable[],
+  tableId: string,
+  rowNumber: number,
+): SelectedSourceTable[] {
+  return tables.map((table) => {
+    if (table.id !== tableId) return table;
+    const rules = table.ignore_rules ?? createDefaultIgnoreRules();
+    return {
+      ...table,
+      ignore_rules: {
+        ...rules,
+        manual_rows: rules.manual_rows.filter((r) => r !== rowNumber),
+      },
+    };
+  });
+}
+
+export function removeColumnRuleFromTables(
+  tables: SelectedSourceTable[],
+  tableId: string,
+  ruleColumn: string,
+  ruleValue: string | null | undefined,
+): SelectedSourceTable[] {
+  const targetVal = (ruleValue ?? '').trim().toLowerCase();
+  return tables.map((table) => {
+    if (table.id !== tableId) return table;
+    const rules = table.ignore_rules ?? createDefaultIgnoreRules();
+    return {
+      ...table,
+      ignore_rules: {
+        ...rules,
+        column_rules: rules.column_rules.filter((rule) => {
+          if (rule.column !== ruleColumn) return true;
+          const isRuleEmpty = rule.match_empty || rule.value.trim() === '';
+          return targetVal === ''
+            ? !isRuleEmpty
+            : rule.value.trim().toLowerCase() !== targetVal;
+        }),
+      },
+    };
+  });
 }

@@ -24,6 +24,45 @@ const STEPS: { id: WorkspaceStep; label: string }[] = [
   { id: 4, label: '4. Preview & Export' },
 ];
 
+function getActiveShellTextColor(theme: ThemeMode): string {
+  return theme === 'dark' ? '#e6edf3' : '#ffffff';
+}
+
+function getToolButtonStyle(selected: boolean, theme: ThemeMode) {
+  return {
+    backgroundColor: selected ? 'var(--ms-shell-pill-active)' : 'transparent',
+    color: selected ? getActiveShellTextColor(theme) : 'var(--ms-shell-muted)',
+  };
+}
+
+function getStepButtonStyle(isActive: boolean, isCompleted: boolean, theme: ThemeMode) {
+  if (isActive) {
+    return {
+      backgroundColor: 'var(--ms-shell-pill-active)',
+      color: getActiveShellTextColor(theme),
+    };
+  }
+  if (isCompleted) {
+    return {
+      backgroundColor: 'var(--ms-shell-pill)',
+      color: 'var(--ms-shell-fg)',
+    };
+  }
+  return {
+    backgroundColor: 'transparent',
+    color: 'var(--ms-shell-muted)',
+  };
+}
+
+function getThemeToggleMeta(theme: ThemeMode) {
+  const isLight = theme === 'light';
+  return {
+    isLight,
+    ariaLabel: isLight ? 'Switch to dark theme' : 'Switch to light theme',
+    title: isLight ? 'Switch to Dark-Room theme' : 'Switch to Cartographic light theme',
+  };
+}
+
 export function HeaderShell({
   activeTool = 'excel-to-json',
   onSelectTool,
@@ -35,6 +74,7 @@ export function HeaderShell({
   onNextStep,
 }: HeaderShellProps) {
   const isExcelTool = activeTool === 'excel-to-json';
+  const themeMeta = getThemeToggleMeta(theme);
 
   return (
     <header
@@ -81,14 +121,7 @@ export function HeaderShell({
                 aria-pressed={selected}
                 onClick={() => onSelectTool?.(tool.id)}
                 className="whitespace-nowrap rounded px-2.5 py-1 text-xs font-medium transition-colors duration-150 cursor-pointer"
-                style={{
-                  backgroundColor: selected ? 'var(--ms-shell-pill-active)' : 'transparent',
-                  color: selected
-                    ? theme === 'dark'
-                      ? '#e6edf3'
-                      : '#ffffff'
-                    : 'var(--ms-shell-muted)',
-                }}
+                style={getToolButtonStyle(selected, theme)}
               >
                 {tool.label}
               </button>
@@ -109,20 +142,7 @@ export function HeaderShell({
                 onClick={() => onSelectStep(step.id)}
                 aria-current={isActive ? 'step' : undefined}
                 className="flex items-center gap-1.5 rounded px-3 py-1.5 text-xs font-medium transition-colors duration-150 cursor-pointer"
-                style={{
-                  backgroundColor: isActive
-                    ? 'var(--ms-shell-pill-active)'
-                    : isCompleted
-                      ? 'var(--ms-shell-pill)'
-                      : 'transparent',
-                  color: isActive
-                    ? theme === 'dark'
-                      ? '#e6edf3'
-                      : '#ffffff'
-                    : isCompleted
-                      ? 'var(--ms-shell-fg)'
-                      : 'var(--ms-shell-muted)',
-                }}
+                style={getStepButtonStyle(isActive, isCompleted, theme)}
               >
                 {isCompleted && <Check className="h-3.5 w-3.5" aria-hidden="true" />}
                 <span>{step.label}</span>
@@ -136,8 +156,8 @@ export function HeaderShell({
         <button
           type="button"
           onClick={onToggleTheme}
-          aria-label={theme === 'light' ? 'Switch to dark theme' : 'Switch to light theme'}
-          title={theme === 'light' ? 'Switch to Dark-Room theme' : 'Switch to Cartographic light theme'}
+          aria-label={themeMeta.ariaLabel}
+          title={themeMeta.title}
           className="flex h-8 w-8 items-center justify-center rounded border transition-colors duration-150 cursor-pointer"
           style={{
             borderColor: 'var(--ms-shell-border)',
@@ -145,7 +165,7 @@ export function HeaderShell({
             color: 'var(--ms-shell-fg)',
           }}
         >
-          {theme === 'light' ? (
+          {themeMeta.isLight ? (
             <Moon className="h-4 w-4" aria-hidden="true" />
           ) : (
             <Sun className="h-4 w-4" aria-hidden="true" />

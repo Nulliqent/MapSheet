@@ -3,6 +3,18 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import userEvent from '@testing-library/user-event';
 import App from '../App';
 import { apiClient } from '../api/client';
+import { MAX_VISIBLE_FIELD_DIFFS } from '../components/JsonDiffRecordRow';
+import {
+  compareArraysByKey,
+  compareSortValues,
+  discoverCompareKeys,
+  discoverWrapperArrayPaths,
+  formatDiffValue,
+  formatJsonText,
+  MAX_DISCOVERED_PATHS,
+  MAX_JSON_FILE_BYTES,
+  parseJsonInput,
+} from '../utils/jsonCompare';
 import type {
   SheetPreview,
   TargetSchema,
@@ -1666,4 +1678,262 @@ describe('Excel Step 4 → JSON Compare handoff (#21)', () => {
     expect(screen.getByDisplayValue('Unified Orders')).toBeInTheDocument();
   });
 });
+
+describe('JSON Compare: Security & resilience guards', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    localStorage.clear();
+    sessionStorage.clear();
+    document.documentElement.removeAttribute('data-theme');
+    mockedApi.listSchemas.mockResolvedValue([SAMPLE_SCHEMA]);
+    mockedApi.uploadSourceFile.mockResolvedValue(FILE_A);
+    mockedApi.previewSheet.mockResolvedValue(PREVIEW_ORDERS);
+    mockedApi.matchProfiles.mockResolvedValue([]);
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  it('rejects drag-and-dropped non-.json files (.html, .txt, .js, empty-MIME .exe/.bin) and spoofed MIME types without overwriting valid JSON', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+    await screen.findByDisplayValue('Orders Schema');
+    await user.click(screen.getByRole('button', { name: /json compare/i }));
+
+    const baselineBox = screen.getByLabelText(/baseline json/i);
+    const baselinePane = screen.getByTestId('baseline-editor-pane');
+    const existingPayload = '[{"id":"KEEP-ME"}]';
+    fireEvent.change(baselineBox, { target: { value: existingPayload } });
+
+    const rejectedFiles = [
+      new File(['<script>alert(1)</script>'], 'evil.html', { type: 'text/html' }),
+      new File(['plain text'], 'notes.txt', { type: 'text/plain' }),
+      new File(['console.log(1)'], 'script.js', { type: 'application/javascript' }),
+      new File(['MZ'], 'payload.exe', { type: '' }),
+      new File(['\x00\x01'], 'firmware.bin', { type: '' }),
+      new File(['<html></html>'], 'spoofed.json', { type: 'text/html' }),
+    ];
+
+    for (const badFile of rejectedFiles) {
+      fireEvent.dragOver(baselinePane);
+      fireEvent.drop(baselinePane, {
+        dataTransfer: { files: [badFile] },
+      });
+
+      const alert = await within(baselinePane).findByRole('alert');
+      expect(alert).toHaveTextContent(new RegExp(`unsupported file "${badFile.name}"`, 'i'));
+      expect(baselineBox).toHaveValue(existingPayload);
+    }
+
+    // Legitimate .json drop with empty MIME type (common on desktop OS drag-and-drop) still succeeds
+    const validEmptyMimeJson = new File(['[{"id":"DROPPED-OK"}]'], 'dropped-valid.json', {
+      type: '',
+    });
+    fireEvent.dragOver(baselinePane);
+    fireEvent.drop(baselinePane, {
+      dataTransfer: { files: [validEmptyMimeJson] },
+    });
+
+    await waitFor(() => {
+      expect(baselineBox).toHaveValue('[{"id":"DROPPED-OK"}]');
+    });
+    expect(within(baselinePane).queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('caps rendered fieldDiffs at MAX_VISIBLE_FIELD_DIFFS (100) with incremental expansion while keeping full Diff Report exports', async () => {
+    const writeText = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue(undefined);
+    const user = userEvent.setup();
+    render(<App />);
+    await screen.findByDisplayValue('Orders Schema');
+    await user.click(screen.getByRole('button', { name: /json compare/i }));
+
+    const baselineRecord: Record<string, string> = {};
+    const comparisonRecord: Record<string, string> = {};
+    for (let i = 1; i <= 250; i += 1) {
+      const key = `field_${String(i).padStart(3, '0')}`;
+      baselineRecord[key] = `before-${i}`;
+      comparisonRecord[key] = `after-${i}`;
+    }
+
+    fireEvent.change(screen.getByLabelText(/baseline json/i), {
+      target: { value: JSON.stringify(baselineRecord) },
+    });
+    fireEvent.change(screen.getByLabelText(/comparison json/i), {
+      target: { value: JSON.stringify(comparisonRecord) },
+    });
+
+    const results = screen.getByRole('region', { name: /diff results/i });
+    expect(MAX_VISIBLE_FIELD_DIFFS).toBe(100);
+    expect(within(results).getByText('250 differences')).toBeInTheDocument();
+    expect(within(results).getAllByRole('listitem')).toHaveLength(100);
+
+    const notice = within(results).getByRole('status');
+    expect(notice).toHaveTextContent(/showing 100 of 250 field differences/i);
+    expect(notice).toHaveTextContent(/download diff report json for the full list/i);
+
+    // Full Diff Report export preserves all 250 fieldDiffs even while DOM shows 100
+    await user.click(within(results).getByRole('button', { name: /copy diff report json/i }));
+    await waitFor(() => {
+      expect(writeText).toHaveBeenCalledTimes(1);
+    });
+    const report = JSON.parse(writeText.mock.calls[0][0]) as {
+      records: { fieldDiffs: unknown[] }[];
+    };
+    expect(report.records[0].fieldDiffs).toHaveLength(250);
+
+    // Expand incrementally: 100 -> 200 -> 250
+    await user.click(within(results).getByRole('button', { name: /show next 100/i }));
+    expect(within(results).getAllByRole('listitem')).toHaveLength(200);
+    expect(within(results).getByRole('status')).toHaveTextContent(
+      /showing 200 of 250 field differences/i,
+    );
+
+    await user.click(within(results).getByRole('button', { name: /show next 50/i }));
+    expect(within(results).getAllByRole('listitem')).toHaveLength(250);
+    expect(within(results).queryByRole('status')).not.toBeInTheDocument();
+  });
+
+  it('caps discovered Compare Keys and Wrapper Array Paths at MAX_DISCOVERED_PATHS (500)', async () => {
+    const wideBaselineObj: Record<string, number> = {};
+    const wideComparisonObj: Record<string, number> = {};
+    const wideWrapperA: Record<string, number[]> = {};
+    const wideWrapperB: Record<string, number[]> = {};
+    for (let i = 1; i <= 600; i += 1) {
+      wideBaselineObj[`key_${String(i).padStart(3, '0')}`] = i;
+      wideComparisonObj[`other_${String(i).padStart(3, '0')}`] = i;
+      wideWrapperA[`arrA_${String(i).padStart(3, '0')}`] = [i];
+      wideWrapperB[`arrB_${String(i).padStart(3, '0')}`] = [i];
+    }
+
+    expect(MAX_DISCOVERED_PATHS).toBe(500);
+    expect(discoverCompareKeys([wideBaselineObj], [wideComparisonObj])).toHaveLength(500);
+    expect(discoverWrapperArrayPaths(wideWrapperA, wideWrapperB)).toHaveLength(500);
+
+    const user = userEvent.setup();
+    render(<App />);
+    await screen.findByDisplayValue('Orders Schema');
+    await user.click(screen.getByRole('button', { name: /json compare/i }));
+
+    fireEvent.change(screen.getByLabelText(/baseline json/i), {
+      target: { value: JSON.stringify([wideBaselineObj]) },
+    });
+    fireEvent.change(screen.getByLabelText(/comparison json/i), {
+      target: { value: JSON.stringify([wideBaselineObj]) },
+    });
+
+    const compareKeySelect = screen.getByLabelText(/compare key/i);
+    // 1 default "None (original order)" option + 500 capped discovered keys
+    expect(within(compareKeySelect).getAllByRole('option')).toHaveLength(501);
+  });
+
+  it('handles RangeError and MAX_JSON_FILE_BYTES limits gracefully across parsing, sorting, diffing, editors, preview, and exports', async () => {
+    // 1. Oversized raw input (> MAX_JSON_FILE_BYTES) fails gracefully at parseJsonInput
+    const oversizedInput = `[${' '.repeat(MAX_JSON_FILE_BYTES)}]`;
+    expect(parseJsonInput(oversizedInput)).toEqual({
+      status: 'invalid',
+      error: 'Input exceeds the 20 MB maximum size limit.',
+    });
+
+    const origStringify = JSON.stringify;
+    const rangeErrorSentinel = '__TRIGGER_RANGE_ERR__';
+    const oversizedSentinel = '__TRIGGER_OVERSIZED__';
+
+    vi.spyOn(JSON, 'stringify').mockImplementation(
+      (...args: Parameters<typeof JSON.stringify>) => {
+        const serialized = origStringify(...args);
+        if (typeof serialized === 'string') {
+          if (serialized.includes(rangeErrorSentinel)) {
+            throw new RangeError('Invalid string length');
+          }
+          if (serialized.includes(oversizedSentinel)) {
+            return 'x'.repeat(MAX_JSON_FILE_BYTES + 1);
+          }
+        }
+        return serialized;
+      },
+    );
+
+    // 2. Pure helpers handle RangeError / MAX_JSON_FILE_BYTES without crashing
+    expect(() => formatJsonText(`{"v":"${rangeErrorSentinel}"}`)).toThrow(
+      /browser serialization limits/i,
+    );
+    expect(() => formatJsonText(`{"v":"${oversizedSentinel}"}`)).toThrow(/20 MB/i);
+    expect(() => formatDiffValue({ v: rangeErrorSentinel })).not.toThrow();
+    expect(compareSortValues({ v: rangeErrorSentinel }, { v: 'ok' }, 'asc')).toBeTypeOf('number');
+    expect(() =>
+      compareArraysByKey(
+        [{ id: rangeErrorSentinel, v: 1 }],
+        [{ id: rangeErrorSentinel, v: 2 }],
+        'id',
+        'asc',
+        () => ({ fieldDiffs: [], depthExceeded: false }),
+      ),
+    ).not.toThrow();
+
+    // 3. UI workflows (Format, Apply Sort to Editors, Sorted Side-by-Side JSON, Exports) surface alerts cleanly
+    const user = userEvent.setup();
+    render(<App />);
+    await screen.findByDisplayValue('Orders Schema');
+    await user.click(screen.getByRole('button', { name: /json compare/i }));
+
+    const baselineBox = screen.getByLabelText(/baseline json/i);
+    const comparisonBox = screen.getByLabelText(/comparison json/i);
+    const baselinePane = screen.getByTestId('baseline-editor-pane');
+
+    const rangeBaselinePayload = `[{"id":"1","tag":"${rangeErrorSentinel}"}]`;
+    const comparisonPayload = '[{"id":"1","tag":"ok"}]';
+    fireEvent.change(baselineBox, { target: { value: rangeBaselinePayload } });
+    fireEvent.change(comparisonBox, { target: { value: comparisonPayload } });
+
+    // Format failure surfaces inline alert and preserves editor text
+    await user.click(within(baselinePane).getByRole('button', { name: /^format/i }));
+    expect(await within(baselinePane).findByRole('alert')).toHaveTextContent(
+      /browser serialization limits/i,
+    );
+    expect(baselineBox).toHaveValue(rangeBaselinePayload);
+
+    // Apply Sort to Editors failure surfaces inline alert and preserves both editors
+    await user.click(screen.getByRole('button', { name: /apply sort to editors/i }));
+    expect(await within(baselinePane).findByRole('alert')).toHaveTextContent(
+      /browser serialization limits/i,
+    );
+    expect(baselineBox).toHaveValue(rangeBaselinePayload);
+    expect(comparisonBox).toHaveValue(comparisonPayload);
+
+    // Sorted Side-by-Side JSON catches RangeError per pane without crashing
+    const results = screen.getByRole('region', { name: /diff results/i });
+    await user.click(within(results).getByRole('button', { name: /sorted side-by-side json/i }));
+    const sortedBaselineRegion = within(results).getByRole('region', {
+      name: /sorted baseline json/i,
+    });
+    expect(within(sortedBaselineRegion).getByText('Preview unavailable')).toBeInTheDocument();
+    expect(within(sortedBaselineRegion).getByRole('alert')).toHaveTextContent(
+      /browser serialization limits/i,
+    );
+
+    // Switch back to Record Diff Table so export alerts are isolated in Diff Results
+    await user.click(within(results).getByRole('button', { name: /record diff table/i }));
+
+    // Export actions surface accessible alert in Diff Results on RangeError
+    await user.click(within(results).getByRole('button', { name: /download sorted baseline json/i }));
+    expect(await within(results).findByRole('alert')).toHaveTextContent(
+      /sorted json payload exceeds browser serialization limits/i,
+    );
+
+    await user.click(within(results).getByRole('button', { name: /copy diff report json/i }));
+    expect(await within(results).findByRole('alert')).toHaveTextContent(
+      /diff report json exceeds browser serialization limits/i,
+    );
+
+    // Oversized sorted editor payload (> MAX_JSON_FILE_BYTES) shows actionable alert on Apply Sort to Editors
+    const oversizedBaselinePayload = `[{"id":"1","tag":"${oversizedSentinel}"}]`;
+    fireEvent.change(baselineBox, { target: { value: oversizedBaselinePayload } });
+    await user.click(screen.getByRole('button', { name: /apply sort to editors/i }));
+    expect(await within(baselinePane).findByRole('alert')).toHaveTextContent(/20 MB/i);
+    expect(baselineBox).toHaveValue(oversizedBaselinePayload);
+  });
+});
+
 
