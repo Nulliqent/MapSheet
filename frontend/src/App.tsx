@@ -1,10 +1,12 @@
 import { useEffect, useMemo, useState } from 'react';
 import { apiClient } from './api/client';
 import { HeaderShell } from './components/HeaderShell';
+import { JsonCompareStep } from './components/JsonCompareStep';
 import { MapFieldsStep } from './components/MapFieldsStep';
 import { PreviewExportStep } from './components/PreviewExportStep';
 import { TargetSchemaStep } from './components/TargetSchemaStep';
 import { UploadTablesStep } from './components/UploadTablesStep';
+import { useJsonCompareState } from './hooks/useJsonCompareState';
 import { countUnconfirmedMerges } from './utils/tableCleanup';
 import type {
   FieldMappingRule,
@@ -13,6 +15,7 @@ import type {
   ThemeMode,
   UploadedSourceFile,
   WorkspaceStep,
+  WorkspaceTool,
 } from './types/domain';
 
 const THEME_STORAGE_KEY = 'wrangler-theme';
@@ -24,6 +27,7 @@ function getInitialTheme(): ThemeMode {
 
 export default function App() {
   const [theme, setTheme] = useState<ThemeMode>(getInitialTheme);
+  const [activeTool, setActiveTool] = useState<WorkspaceTool>('excel-to-json');
   const [activeStep, setActiveStep] = useState<WorkspaceStep>(1);
   const [schemas, setSchemas] = useState<TargetSchema[]>([]);
   const [selectedSchemaId, setSelectedSchemaId] = useState<string | null>(null);
@@ -31,6 +35,7 @@ export default function App() {
   const [uploadedFiles, setUploadedFiles] = useState<UploadedSourceFile[]>([]);
   const [selectedTables, setSelectedTables] = useState<SelectedSourceTable[]>([]);
   const [tableMappings, setTableMappings] = useState<Record<string, FieldMappingRule[]>>({});
+  const compareState = useJsonCompareState();
 
   const selectedSchema = useMemo(
     () => schemas.find((s) => s.id === selectedSchemaId) ?? null,
@@ -90,6 +95,8 @@ export default function App() {
   return (
     <div className="flex h-full flex-col">
       <HeaderShell
+        activeTool={activeTool}
+        onSelectTool={setActiveTool}
         activeStep={activeStep}
         onSelectStep={setActiveStep}
         theme={theme}
@@ -98,44 +105,50 @@ export default function App() {
         onNextStep={() => setActiveStep((s) => (s < 4 ? ((s + 1) as WorkspaceStep) : s))}
       />
 
-      {activeStep === 1 && (
-        <TargetSchemaStep
-          schemas={schemas}
-          selectedSchemaId={selectedSchemaId}
-          loading={loadingSchemas}
-          onSelectSchema={setSelectedSchemaId}
-          onSchemasChanged={handleSchemasChanged}
-        />
-      )}
+      {activeTool === 'excel-to-json' ? (
+        <>
+          {activeStep === 1 && (
+            <TargetSchemaStep
+              schemas={schemas}
+              selectedSchemaId={selectedSchemaId}
+              loading={loadingSchemas}
+              onSelectSchema={setSelectedSchemaId}
+              onSchemasChanged={handleSchemasChanged}
+            />
+          )}
 
-      {activeStep === 2 && (
-        <UploadTablesStep
-          selectedSchemaId={selectedSchemaId}
-          uploadedFiles={uploadedFiles}
-          selectedTables={selectedTables}
-          onUploadedFilesChange={setUploadedFiles}
-          onSelectedTablesChange={setSelectedTables}
-        />
-      )}
+          {activeStep === 2 && (
+            <UploadTablesStep
+              selectedSchemaId={selectedSchemaId}
+              uploadedFiles={uploadedFiles}
+              selectedTables={selectedTables}
+              onUploadedFilesChange={setUploadedFiles}
+              onSelectedTablesChange={setSelectedTables}
+            />
+          )}
 
-      {activeStep === 3 && (
-        <MapFieldsStep
-          schema={selectedSchema}
-          selectedTables={selectedTables}
-          tableMappings={tableMappings}
-          onTableMappingsChange={setTableMappings}
-          onGoToStep={setActiveStep}
-        />
-      )}
+          {activeStep === 3 && (
+            <MapFieldsStep
+              schema={selectedSchema}
+              selectedTables={selectedTables}
+              tableMappings={tableMappings}
+              onTableMappingsChange={setTableMappings}
+              onGoToStep={setActiveStep}
+            />
+          )}
 
-      {activeStep === 4 && (
-        <PreviewExportStep
-          schema={selectedSchema}
-          selectedTables={selectedTables}
-          tableMappings={tableMappings}
-          onSelectedTablesChange={setSelectedTables}
-          onGoToStep={setActiveStep}
-        />
+          {activeStep === 4 && (
+            <PreviewExportStep
+              schema={selectedSchema}
+              selectedTables={selectedTables}
+              tableMappings={tableMappings}
+              onSelectedTablesChange={setSelectedTables}
+              onGoToStep={setActiveStep}
+            />
+          )}
+        </>
+      ) : (
+        <JsonCompareStep compareState={compareState} />
       )}
     </div>
   );

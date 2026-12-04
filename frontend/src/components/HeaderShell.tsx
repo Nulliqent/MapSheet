@@ -1,7 +1,9 @@
 import { Moon, Sun, ArrowRight, Check } from 'lucide-react';
-import type { ThemeMode, WorkspaceStep } from '../types/domain';
+import type { ThemeMode, WorkspaceStep, WorkspaceTool } from '../types/domain';
 
 interface HeaderShellProps {
+  activeTool?: WorkspaceTool;
+  onSelectTool?: (tool: WorkspaceTool) => void;
   activeStep: WorkspaceStep;
   onSelectStep: (step: WorkspaceStep) => void;
   theme: ThemeMode;
@@ -9,6 +11,11 @@ interface HeaderShellProps {
   canProceed: boolean;
   onNextStep: () => void;
 }
+
+const TOOLS: { id: WorkspaceTool; label: string }[] = [
+  { id: 'excel-to-json', label: 'Excel → JSON' },
+  { id: 'json-compare', label: 'JSON Compare' },
+];
 
 const STEPS: { id: WorkspaceStep; label: string }[] = [
   { id: 1, label: '1. Target Schema' },
@@ -18,6 +25,8 @@ const STEPS: { id: WorkspaceStep; label: string }[] = [
 ];
 
 export function HeaderShell({
+  activeTool = 'excel-to-json',
+  onSelectTool,
   activeStep,
   onSelectStep,
   theme,
@@ -25,16 +34,18 @@ export function HeaderShell({
   canProceed,
   onNextStep,
 }: HeaderShellProps) {
+  const isExcelTool = activeTool === 'excel-to-json';
+
   return (
     <header
-      className="flex h-14 shrink-0 items-center justify-between px-4 border-b"
+      className="flex h-14 shrink-0 items-center justify-between gap-3 px-4 border-b"
       style={{
         backgroundColor: 'var(--ms-shell-bg)',
         borderColor: 'var(--ms-shell-border)',
         color: 'var(--ms-shell-fg)',
       }}
     >
-      <div className="flex items-center gap-3">
+      <div className="flex items-center gap-3 shrink-0">
         <div
           className="flex h-8 w-8 items-center justify-center rounded border"
           style={{
@@ -51,42 +62,77 @@ export function HeaderShell({
           </svg>
         </div>
         <span className="text-base font-semibold tracking-tight">Wrangler</span>
+
+        <div
+          role="group"
+          aria-label="Tool switcher"
+          className="ml-2 inline-flex items-center rounded border p-0.5"
+          style={{
+            backgroundColor: 'var(--ms-shell-pill)',
+            borderColor: 'var(--ms-shell-border)',
+          }}
+        >
+          {TOOLS.map((tool) => {
+            const selected = tool.id === activeTool;
+            return (
+              <button
+                key={tool.id}
+                type="button"
+                aria-pressed={selected}
+                onClick={() => onSelectTool?.(tool.id)}
+                className="whitespace-nowrap rounded px-2.5 py-1 text-xs font-medium transition-colors duration-150 cursor-pointer"
+                style={{
+                  backgroundColor: selected ? 'var(--ms-shell-pill-active)' : 'transparent',
+                  color: selected
+                    ? theme === 'dark'
+                      ? '#e6edf3'
+                      : '#ffffff'
+                    : 'var(--ms-shell-muted)',
+                }}
+              >
+                {tool.label}
+              </button>
+            );
+          })}
+        </div>
       </div>
 
-      <nav aria-label="Workflow steps" className="flex items-center gap-1">
-        {STEPS.map((step) => {
-          const isActive = step.id === activeStep;
-          const isCompleted = step.id < activeStep;
-          return (
-            <button
-              key={step.id}
-              type="button"
-              onClick={() => onSelectStep(step.id)}
-              aria-current={isActive ? 'step' : undefined}
-              className="flex items-center gap-1.5 rounded px-3 py-1.5 text-xs font-medium transition-colors duration-150 cursor-pointer"
-              style={{
-                backgroundColor: isActive
-                  ? 'var(--ms-shell-pill-active)'
-                  : isCompleted
-                    ? 'var(--ms-shell-pill)'
-                    : 'transparent',
-                color: isActive
-                  ? theme === 'dark'
-                    ? '#e6edf3'
-                    : '#ffffff'
-                  : isCompleted
-                    ? 'var(--ms-shell-fg)'
-                    : 'var(--ms-shell-muted)',
-              }}
-            >
-              {isCompleted && <Check className="h-3.5 w-3.5" aria-hidden="true" />}
-              <span>{step.label}</span>
-            </button>
-          );
-        })}
-      </nav>
+      {isExcelTool && (
+        <nav aria-label="Workflow steps" className="flex items-center gap-1">
+          {STEPS.map((step) => {
+            const isActive = step.id === activeStep;
+            const isCompleted = step.id < activeStep;
+            return (
+              <button
+                key={step.id}
+                type="button"
+                onClick={() => onSelectStep(step.id)}
+                aria-current={isActive ? 'step' : undefined}
+                className="flex items-center gap-1.5 rounded px-3 py-1.5 text-xs font-medium transition-colors duration-150 cursor-pointer"
+                style={{
+                  backgroundColor: isActive
+                    ? 'var(--ms-shell-pill-active)'
+                    : isCompleted
+                      ? 'var(--ms-shell-pill)'
+                      : 'transparent',
+                  color: isActive
+                    ? theme === 'dark'
+                      ? '#e6edf3'
+                      : '#ffffff'
+                    : isCompleted
+                      ? 'var(--ms-shell-fg)'
+                      : 'var(--ms-shell-muted)',
+                }}
+              >
+                {isCompleted && <Check className="h-3.5 w-3.5" aria-hidden="true" />}
+                <span>{step.label}</span>
+              </button>
+            );
+          })}
+        </nav>
+      )}
 
-      <div className="flex items-center gap-2">
+      <div className="flex items-center gap-2 shrink-0">
         <button
           type="button"
           onClick={onToggleTheme}
@@ -106,7 +152,7 @@ export function HeaderShell({
           )}
         </button>
 
-        {activeStep < 4 && (
+        {isExcelTool && activeStep < 4 && (
           <button
             type="button"
             disabled={!canProceed}

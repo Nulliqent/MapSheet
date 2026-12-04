@@ -22,6 +22,8 @@ export interface TargetSchemaWrite {
 
 export type WorkspaceStep = 1 | 2 | 3 | 4;
 
+export type WorkspaceTool = 'excel-to-json' | 'json-compare';
+
 export type ThemeMode = 'light' | 'dark';
 
 export interface SheetSummary {
