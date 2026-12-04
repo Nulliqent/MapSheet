@@ -41,7 +41,7 @@ def test_spa_nul_byte_and_oserror_fallback_to_index(
     static_root = static_dir.resolve()
     assert _resolve_static_file(static_root, "bad\x00path") is None
 
-    def raise_oserror(self: Path, strict: bool = False) -> Path:
+    def raise_oserror(*_args: object, **_kwargs: object) -> Path:
         raise OSError("bad path")
 
     monkeypatch.setattr(Path, "resolve", raise_oserror)
@@ -106,3 +106,40 @@ def test_request_size_cap_rejects_streamed_oversized_infer_body(
         json={"sample": {"long_key": "x" * 200}},
     )
     assert res.status_code == 413
+
+
+def test_request_size_cap_enforced_across_all_api_write_methods(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import backend.app.main as main_mod
+
+    client = make_client(tmp_path)
+    oversized_header = {
+        "Content-Type": "application/json",
+        "Content-Length": str(MAX_REQUEST_BODY_BYTES + 1),
+    }
+
+    for method, path in (
+        ("POST", "/api/transform/preview"),
+        ("POST", "/api/schemas"),
+        ("PUT", "/api/schemas/schema-1"),
+        ("PATCH", "/api/profiles/profile-1"),
+    ):
+        res = client.request(method, path, content=b"{}", headers=oversized_header)
+        assert res.status_code == 413
+
+    monkeypatch.setattr(main_mod, "MAX_REQUEST_BODY_BYTES", 64)
+    streamed_client = make_client(tmp_path)
+    for method, path in (
+        ("POST", "/api/transform/preview"),
+        ("POST", "/api/schemas"),
+        ("PUT", "/api/schemas/schema-1"),
+        ("PATCH", "/api/schemas/schema-1"),
+    ):
+        res = streamed_client.request(
+            method,
+            path,
+            json={"name": "oversized", "padding": "x" * 200},
+        )
+        assert res.status_code == 413

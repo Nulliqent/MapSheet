@@ -6,8 +6,8 @@ import type {
   SelectedSourceTable,
   SheetPreview,
 } from '../types/domain';
-import { isUnsafePathSegment } from '../utils/jsonCompareSort';
 import {
+  applyRegionOverrideToRules,
   buildCellPopoverState,
   computePopoverRuleInfo,
   createDefaultIgnoreRules,
@@ -16,7 +16,6 @@ import {
   setManualRangesInRules,
   toggleColumnRuleInRules,
   toggleManualRowInRules,
-  updateMergeOverrides,
 } from '../utils/tableCleanup';
 import type { CellPopoverState } from '../utils/tableCleanup';
 
@@ -98,11 +97,10 @@ export function useTableCleanupRules({
 
   const handleRegionOverrideFromPopover = useCallback(
     (regionId: string, action: 'fill' | 'keep_blank' | 'ignore_row') => {
-      if (!regionId || isUnsafePathSegment(regionId)) return;
-      handleMergeRulesChange({
-        ...currentMergeRules,
-        region_overrides: updateMergeOverrides(currentMergeRules.region_overrides, regionId, action),
-      });
+      const nextRules = applyRegionOverrideToRules(currentMergeRules, regionId, action);
+      if (nextRules !== currentMergeRules) {
+        handleMergeRulesChange(nextRules);
+      }
     },
     [currentMergeRules, handleMergeRulesChange],
   );
@@ -122,15 +120,15 @@ export function useTableCleanupRules({
       }
       if (!focusedTable) return;
       setCellPopover(
-        buildCellPopoverState(
-          cellEl.getBoundingClientRect(),
-          { width: window.innerWidth, height: window.innerHeight },
+        buildCellPopoverState({
+          rect: cellEl.getBoundingClientRect(),
+          viewport: { width: window.innerWidth, height: window.innerHeight },
           rowNumber,
           colIdx,
-          preview.headers,
-          effectiveValue,
+          headers: preview.headers,
+          rawValue: effectiveValue,
           region,
-        ),
+        }),
       );
     },
     [focusedTable, onHeaderRowChange, preview],

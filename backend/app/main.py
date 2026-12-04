@@ -17,7 +17,7 @@ from backend.app.storage.profiles import ProfileRepository
 from backend.app.storage.uploads import UploadStore
 
 MAX_REQUEST_BODY_BYTES = 25 * 1024 * 1024
-_LIMITED_POST_PATHS = frozenset({"/api/uploads", "/api/schemas/infer"})
+_LIMITED_WRITE_METHODS = frozenset({"POST", "PUT", "PATCH"})
 
 
 class _PayloadTooLargeError(Exception):
@@ -49,8 +49,14 @@ class _RequestSizeLimitMiddleware:
         self.max_bytes = max_bytes
 
     async def __call__(self, scope: dict[str, Any], receive: Any, send: Any) -> None:
-        path = str(scope.get("path") or "").rstrip("/")
-        if scope.get("type") != "http" or scope.get("method") != "POST" or path not in _LIMITED_POST_PATHS:
+        path = str(scope.get("path") or "")
+        method = str(scope.get("method") or "").upper()
+        is_api_write = (
+            scope.get("type") == "http"
+            and method in _LIMITED_WRITE_METHODS
+            and (path == "/api" or path.startswith("/api/"))
+        )
+        if not is_api_write:
             await self.app(scope, receive, send)
             return
 

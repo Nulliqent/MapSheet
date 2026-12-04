@@ -113,7 +113,7 @@ export function MapFieldsStep({
         />
 
         <ProfileMatchBar
-          schema={schema}
+          schemaId={schema.id}
           activeTable={state.activeTable}
           currentRules={schema.fields.map((field) => state.getRuleForField(field))}
           matches={state.profileMatches}

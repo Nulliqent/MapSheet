@@ -4,14 +4,13 @@ import type {
   MappingProfile,
   ProfileMatchResult,
   SelectedSourceTable,
-  TargetSchema,
 } from '../types/domain';
 import { useProfileMatchActions } from '../hooks/useProfileMatchActions';
 import { ProfileActionsToolbar } from './ProfileActionsToolbar';
 import { ProfileAutoMatchBanner } from './ProfileAutoMatchBanner';
 
 interface ProfileMatchBarProps {
-  schema: TargetSchema;
+  schemaId: string;
   activeTable: SelectedSourceTable;
   currentRules: FieldMappingRule[];
   matches: ProfileMatchResult[];
@@ -25,7 +24,7 @@ interface ProfileMatchBarProps {
 }
 
 export function ProfileMatchBar({
-  schema,
+  schemaId,
   activeTable,
   currentRules,
   matches,
@@ -42,7 +41,7 @@ export function ProfileMatchBar({
   const [profileName, setProfileName] = useState(appliedProfileName);
   const clearProfileName = useCallback(() => setProfileName(''), []);
   const actions = useProfileMatchActions({
-    schemaId: schema.id,
+    schemaId,
     activeTable,
     currentRules,
     appliedProfile,

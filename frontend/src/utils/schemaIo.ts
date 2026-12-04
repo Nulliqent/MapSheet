@@ -1,4 +1,4 @@
-import type { FieldType, TargetField } from '../types/domain';
+import type { FieldType, TargetField, TargetSchemaWrite } from '../types/domain';
 import { MAX_JSON_FILE_BYTES } from './jsonCompare';
 import { isPlainObject, isUnsafePathSegment } from './jsonCompareSort';
 
@@ -150,5 +150,39 @@ export function parseImportedSchemaJson(
     name: rawName || filename.replace(/\.json$/i, ''),
     fields: parsed.fields.map(parseImportedSchemaField),
   };
+}
+
+export function validateSchemaWriteInput(
+  name: string,
+  fields: EditorField[],
+): { payload: TargetSchemaWrite; error: null } | { payload: null; error: string } {
+  const trimmedName = name.trim();
+  if (!trimmedName) {
+    return { payload: null, error: 'Enter a Target Schema name before saving.' };
+  }
+  const cleanedFields = stripRowIds(fields).filter((f) => f.path.length > 0);
+  if (cleanedFields.length === 0) {
+    return { payload: null, error: 'Add at least one target field path.' };
+  }
+  return { payload: { name: trimmedName, fields: cleanedFields }, error: null };
+}
+
+export function parseSampleJsonInput(
+  sampleJson: string,
+): { value: unknown; error: null } | { value: null; error: string } {
+  if (sampleJson.length > MAX_JSON_FILE_BYTES) {
+    return { value: null, error: 'Sample JSON exceeds the 20 MB maximum size limit.' };
+  }
+  try {
+    return { value: JSON.parse(sampleJson), error: null };
+  } catch (err: unknown) {
+    return {
+      value: null,
+      error:
+        err instanceof RangeError
+          ? 'Sample JSON exceeds parser nesting depth limit.'
+          : 'Sample JSON is not valid JSON. Check brackets, quotes, and commas.',
+    };
+  }
 }
 

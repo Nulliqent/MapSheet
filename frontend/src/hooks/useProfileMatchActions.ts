@@ -5,7 +5,7 @@ import type {
   MappingProfile,
   SelectedSourceTable,
 } from '../types/domain';
-import { validateJsonFile } from '../utils/jsonCompare';
+import { toErrorMessage, validateJsonFile } from '../utils/jsonCompare';
 import {
   buildProfilePayload,
   downloadProfileJson,
@@ -22,10 +22,6 @@ interface UseProfileMatchActionsArgs {
   onProfileSaved: (profile: MappingProfile) => void;
   onProfileImported: (profile: MappingProfile) => void;
   onProfileDeleted: (profileId: string) => void;
-}
-
-function errorMessage(err: unknown, fallback: string): string {
-  return err instanceof Error ? err.message : fallback;
 }
 
 export function useProfileMatchActions({
@@ -55,7 +51,7 @@ export function useProfileMatchActions({
       try {
         await action();
       } catch (err) {
-        setError(errorMessage(err, fallback));
+        setError(toErrorMessage(err, fallback));
       } finally {
         setSaving(false);
       }

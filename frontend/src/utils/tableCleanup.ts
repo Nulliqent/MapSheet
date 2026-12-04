@@ -574,15 +574,25 @@ export interface CellPopoverState {
   left: number;
 }
 
-export function buildCellPopoverState(
-  rect: { left: number; bottom: number },
-  viewport: { width: number; height: number },
-  rowNumber: number,
-  colIdx: number,
-  headers: string[],
-  rawValue: unknown,
-  region: MergedRegion | null,
-): CellPopoverState {
+export interface BuildCellPopoverStateInput {
+  rect: { left: number; bottom: number };
+  viewport: { width: number; height: number };
+  rowNumber: number;
+  colIdx: number;
+  headers: string[];
+  rawValue: unknown;
+  region: MergedRegion | null;
+}
+
+export function buildCellPopoverState({
+  rect,
+  viewport,
+  rowNumber,
+  colIdx,
+  headers,
+  rawValue,
+  region,
+}: BuildCellPopoverStateInput): CellPopoverState {
   const position = computeClampedPopoverPosition(rect, viewport);
   return {
     rowNumber,
@@ -591,6 +601,18 @@ export function buildCellPopoverState(
     rawValue,
     region,
     ...position,
+  };
+}
+
+export function applyRegionOverrideToRules(
+  mergeRules: MergeFillRules,
+  regionId: string,
+  action: MergeOverrideAction,
+): MergeFillRules {
+  if (!regionId || isUnsafePathSegment(regionId)) return mergeRules;
+  return {
+    ...mergeRules,
+    region_overrides: updateMergeOverrides(mergeRules.region_overrides, regionId, action),
   };
 }
 

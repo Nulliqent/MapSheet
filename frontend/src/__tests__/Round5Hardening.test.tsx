@@ -130,15 +130,15 @@ describe('Round 5 uploadTables & useSheetPreview memoization', () => {
 
 describe('Round 5 buildCellPopoverState & useProfileMatchActions', () => {
   it('buildCellPopoverState clamps coordinates and resolves fallback header', () => {
-    const state = buildCellPopoverState(
-      { left: 20, bottom: 30 },
-      { width: 1000, height: 800 },
-      5,
-      1,
-      ['SKU'],
-      'N/A',
-      null,
-    );
+    const state = buildCellPopoverState({
+      rect: { left: 20, bottom: 30 },
+      viewport: { width: 1000, height: 800 },
+      rowNumber: 5,
+      colIdx: 1,
+      headers: ['SKU'],
+      rawValue: 'N/A',
+      region: null,
+    });
     expect(state).toEqual({
       rowNumber: 5,
       colIdx: 1,

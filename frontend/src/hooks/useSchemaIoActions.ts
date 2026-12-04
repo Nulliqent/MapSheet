@@ -1,13 +1,14 @@
 import { useCallback, useMemo, useState } from 'react';
 import { apiClient } from '../api/client';
 import type { TargetField, TargetSchema } from '../types/domain';
-import { MAX_JSON_FILE_BYTES, toErrorMessage, validateJsonFile } from '../utils/jsonCompare';
+import { toErrorMessage, validateJsonFile } from '../utils/jsonCompare';
 import { downloadJsonFile } from '../utils/jsonPreview';
 import {
   buildSchemaExportPayload,
   parseImportedSchemaJson,
+  parseSampleJsonInput,
   readFileText,
-  stripRowIds,
+  validateSchemaWriteInput,
 } from '../utils/schemaIo';
 import type { EditorField } from '../utils/schemaIo';
 
@@ -50,42 +51,54 @@ export function useSchemaIoActions({
     setNotice(null);
   }, []);
 
+  const runAsyncAction = useCallback(
+    async (
+      action: () => Promise<string | null>,
+      fallback: string,
+      setPending?: (pending: boolean) => void,
+    ) => {
+      clearMessages();
+      setPending?.(true);
+      try {
+        const nextNotice = await action();
+        if (nextNotice) setNotice(nextNotice);
+      } catch (err: unknown) {
+        setError(toErrorMessage(err, fallback));
+      } finally {
+        setPending?.(false);
+      }
+    },
+    [clearMessages],
+  );
+
   const save = useCallback(async () => {
-    clearMessages();
-    const trimmedName = name.trim();
-    if (!trimmedName) {
-      setError('Enter a Target Schema name before saving.');
+    const validation = validateSchemaWriteInput(name, fields);
+    if (validation.error !== null) {
+      clearMessages();
+      setError(validation.error);
       return;
     }
-    const cleanedFields = stripRowIds(fields).filter((f) => f.path.length > 0);
-    if (cleanedFields.length === 0) {
-      setError('Add at least one target field path.');
-      return;
-    }
-    setSaving(true);
-    try {
-      const payload = { name: trimmedName, fields: cleanedFields };
-      if (editingId) {
-        const updated = await apiClient.updateSchema(editingId, payload);
-        onSchemasChanged(schemas.map((s) => (s.id === updated.id ? updated : s)), updated.id);
-        setNotice(`Saved "${updated.name}".`);
-      } else {
+    const { payload } = validation;
+    await runAsyncAction(
+      async () => {
+        if (editingId) {
+          const updated = await apiClient.updateSchema(editingId, payload);
+          onSchemasChanged(schemas.map((s) => (s.id === updated.id ? updated : s)), updated.id);
+          return `Saved "${updated.name}".`;
+        }
         const created = await apiClient.createSchema(payload);
         onMarkSavedNew(created.id);
         onSchemasChanged([created, ...schemas], created.id);
-        setNotice(`Created "${created.name}".`);
-      }
-    } catch (err) {
-      setError(toErrorMessage(err, 'Failed to save Target Schema.'));
-    } finally {
-      setSaving(false);
-    }
-  }, [clearMessages, name, fields, editingId, schemas, onSchemasChanged, onMarkSavedNew]);
+        return `Created "${created.name}".`;
+      },
+      'Failed to save Target Schema.',
+      setSaving,
+    );
+  }, [clearMessages, editingId, fields, name, onMarkSavedNew, onSchemasChanged, runAsyncAction, schemas]);
 
   const remove = useCallback(
     async (id: string) => {
-      clearMessages();
-      try {
+      await runAsyncAction(async () => {
         await apiClient.deleteSchema(id);
         const next = schemas.filter((s) => s.id !== id);
         const nextSelected = next[0] ?? null;
@@ -96,44 +109,29 @@ export function useSchemaIoActions({
         } else {
           onResetEditor(false);
         }
-        setNotice('Target Schema deleted.');
-      } catch (err) {
-        setError(toErrorMessage(err, 'Failed to delete Target Schema.'));
-      }
+        return 'Target Schema deleted.';
+      }, 'Failed to delete Target Schema.');
     },
-    [clearMessages, schemas, onSchemasChanged, onHydrateFromSchema, onSelectSchema, onResetEditor],
+    [onHydrateFromSchema, onResetEditor, onSchemasChanged, onSelectSchema, runAsyncAction, schemas],
   );
 
   const infer = useCallback(async () => {
-    clearMessages();
-    if (sampleJson.length > MAX_JSON_FILE_BYTES) {
-      setError('Sample JSON exceeds the 20 MB maximum size limit.');
+    const parsed = parseSampleJsonInput(sampleJson);
+    if (parsed.error !== null) {
+      clearMessages();
+      setError(parsed.error);
       return;
     }
-    let parsed: unknown;
-    try {
-      parsed = JSON.parse(sampleJson);
-    } catch (err: unknown) {
-      setError(
-        err instanceof RangeError
-          ? 'Sample JSON exceeds parser nesting depth limit.'
-          : 'Sample JSON is not valid JSON. Check brackets, quotes, and commas.',
-      );
-      return;
-    }
-    setInferring(true);
-    try {
-      const res = await apiClient.inferSchema(parsed);
-      onApplyInferredFields(res.fields);
-      setNotice(
-        `Inferred ${res.fields.length} field${res.fields.length === 1 ? '' : 's'} from sample JSON.`,
-      );
-    } catch (err) {
-      setError(toErrorMessage(err, 'Could not infer schema from sample JSON.'));
-    } finally {
-      setInferring(false);
-    }
-  }, [clearMessages, sampleJson, onApplyInferredFields]);
+    await runAsyncAction(
+      async () => {
+        const res = await apiClient.inferSchema(parsed.value);
+        onApplyInferredFields(res.fields);
+        return `Inferred ${res.fields.length} field${res.fields.length === 1 ? '' : 's'} from sample JSON.`;
+      },
+      'Could not infer schema from sample JSON.',
+      setInferring,
+    );
+  }, [clearMessages, onApplyInferredFields, runAsyncAction, sampleJson]);
 
   const exportJson = useCallback(() => {
     const { payload, filename } = buildSchemaExportPayload(name, fields);
@@ -142,21 +140,19 @@ export function useSchemaIoActions({
 
   const importJson = useCallback(
     async (file: File) => {
-      clearMessages();
       const fileError = validateJsonFile(file);
       if (fileError) {
+        clearMessages();
         setError(fileError);
         return;
       }
-      try {
+      await runAsyncAction(async () => {
         const imported = parseImportedSchemaJson(await readFileText(file), file.name);
         onApplyImportedSchema(imported.name, imported.fields);
-        setNotice(`Imported "${file.name}". Review fields and click Save Target Schema.`);
-      } catch (err: unknown) {
-        setError(toErrorMessage(err, 'Could not read imported file. Ensure it is valid JSON.'));
-      }
+        return `Imported "${file.name}". Review fields and click Save Target Schema.`;
+      }, 'Could not read imported file. Ensure it is valid JSON.');
     },
-    [clearMessages, onApplyImportedSchema],
+    [clearMessages, onApplyImportedSchema, runAsyncAction],
   );
 
   return useMemo(
