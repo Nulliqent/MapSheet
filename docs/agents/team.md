@@ -14,8 +14,10 @@ When implementing features in Wrangler, orchestrate work across five dedicated t
 
 ## Execution & Review Loop
 
+- **At most 1 subagent per role**: Never invoke multiple concurrent subagents for the same role (1 Junior Engineer, 1 Senior Engineer, 1 Senior Cyber, 1 Senior Code-Smell Reviewer, 1 Git & PR Manager max).
+
 1. **Discover**: Dispatch **Junior Engineer** first to map all files and seams needed by the **Senior Engineer**.
 2. **Implement**: Hand the file map and spec to **Senior Engineer** to build the feature with tests and verify builds pass.
-3. **Review (after all functionality is completed)**: Run **Senior Cyber** and **Senior Code-Smell Reviewer** in parallel against the completed implementation.
+3. **Review (after all functionality is completed)**: Run **Senior Cyber** and **Senior Code-Smell Reviewer** in parallel (1 of each) against the completed implementation.
 4. **Fix & Re-review**: If either reviewer reports any issue (`FAIL`), hand all findings back to **Senior Engineer** to fix, then send the updated code back to the failing reviewer(s) to review again. Repeat until **both** reviewers return `PASS — ZERO ISSUES`.
 5. **Commit & PR**: Hand off to **Git & PR Manager** to commit verified changes, push the branch, and open or update the Pull Request.
