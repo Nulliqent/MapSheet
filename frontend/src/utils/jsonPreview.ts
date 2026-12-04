@@ -8,23 +8,36 @@ import type {
   TableTransformInput,
   TransformPreviewResponse,
 } from '../types/domain';
+import { getValueAtPath } from './jsonCompareSort';
 
-export function getNestedValue(record: Record<string, unknown>, path: string): unknown {
-  const segments = path.split('.');
-  let current: unknown = record;
-  for (const segment of segments) {
-    if (current === null || current === undefined || typeof current !== 'object') {
-      return undefined;
-    }
-    current = (current as Record<string, unknown>)[segment];
-  }
-  return current;
+export const MAX_JSON_PREVIEW_CHARS = 50_000;
+export const MAX_JSON_PREVIEW_TOKENS = 5_000;
+
+export function sliceUtf16Safe(value: string, maxLen: number): string {
+  if (maxLen <= 0) return '';
+  if (value.length <= maxLen) return value;
+  const lastCode = value.charCodeAt(maxLen - 1);
+  const end = lastCode >= 0xd800 && lastCode <= 0xdbff ? maxLen - 1 : maxLen;
+  return value.slice(0, end);
+}
+
+export function getNestedValue(
+  record: Record<string, unknown> | undefined,
+  path: string,
+): unknown {
+  return getValueAtPath(record, path);
 }
 
 export function formatCellValue(value: unknown): string {
   if (value === null || value === undefined) return 'null';
   if (typeof value === 'boolean') return value ? 'true' : 'false';
-  if (typeof value === 'object') return JSON.stringify(value);
+  if (typeof value === 'object') {
+    try {
+      return JSON.stringify(value) ?? '[unserializable]';
+    } catch {
+      return '[unserializable]';
+    }
+  }
   return String(value);
 }
 
@@ -82,7 +95,31 @@ export function formatPreviewJson(
   records: Record<string, unknown>[],
   pretty: boolean,
 ): string {
-  return pretty ? JSON.stringify(records, null, 2) : JSON.stringify(records);
+  try {
+    const serialized = pretty ? JSON.stringify(records, null, 2) : JSON.stringify(records);
+    return serialized ?? '[]';
+  } catch (err: unknown) {
+    if (err instanceof RangeError) {
+      return '// JSON preview unavailable: payload exceeds browser serialization limits.';
+    }
+    return '// JSON preview unavailable.';
+  }
+}
+
+export function buildOutputRecordKeys(
+  records: Record<string, unknown>[],
+  rowMeta: PreviewRowMeta[],
+): string[] {
+  const seenKeys = new Map<string, number>();
+  return records.map((record, idx) => {
+    const meta = rowMeta[idx];
+    const baseKey = meta
+      ? `${meta.table_id}::${meta.row_number}`
+      : `record-${sliceUtf16Safe(formatCellValue(record), 200)}`;
+    const occurrence = seenKeys.get(baseKey) ?? 0;
+    seenKeys.set(baseKey, occurrence + 1);
+    return occurrence === 0 ? baseKey : `${baseKey}::${occurrence}`;
+  });
 }
 
 export interface PreviewMetricsSummary {
@@ -145,37 +182,95 @@ export interface JsonToken {
 const JSON_TOKEN_RE =
   /("(?:\\u[a-fA-F0-9]{4}|\\[^u]|[^\\"])*"(?:\s*:)?|\b(?:true|false|null)\b|-?\d+(?:\.\d*)?(?:[eE][+-]?\d+)?)/g;
 
-export function tokenizeJson(jsonText: string): JsonToken[] {
+function pushMatchedJsonToken(
+  raw: string,
+  idx: number,
+  tokens: JsonToken[],
+  maxTokens: number,
+): void {
+  if (!raw.startsWith('"')) {
+    const type: JsonToken['type'] =
+      raw === 'true' || raw === 'false' ? 'boolean' : raw === 'null' ? 'null' : 'number';
+    tokens.push({ type, text: raw, offset: idx });
+    return;
+  }
+  if (!raw.endsWith(':')) {
+    tokens.push({ type: 'string', text: raw, offset: idx });
+    return;
+  }
+  tokens.push({ type: 'key', text: raw.slice(0, -1), offset: idx });
+  if (tokens.length < maxTokens) {
+    tokens.push({ type: 'punct', text: ':', offset: idx + raw.length - 1 });
+  }
+}
+
+export function tokenizeJson(
+  jsonText: string,
+  maxTokens = Number.POSITIVE_INFINITY,
+): JsonToken[] {
   const tokens: JsonToken[] = [];
   let lastIndex = 0;
 
   for (const match of jsonText.matchAll(JSON_TOKEN_RE)) {
+    if (tokens.length >= maxTokens) break;
     const idx = match.index ?? 0;
     if (idx > lastIndex) {
       tokens.push({ type: 'punct', text: jsonText.slice(lastIndex, idx), offset: lastIndex });
+      if (tokens.length >= maxTokens) {
+        lastIndex = idx;
+        break;
+      }
     }
     const raw = match[0];
-    if (raw.startsWith('"')) {
-      if (raw.endsWith(':')) {
-        tokens.push({ type: 'key', text: raw.slice(0, -1), offset: idx });
-        tokens.push({ type: 'punct', text: ':', offset: idx + raw.length - 1 });
-      } else {
-        tokens.push({ type: 'string', text: raw, offset: idx });
-      }
-    } else if (raw === 'true' || raw === 'false') {
-      tokens.push({ type: 'boolean', text: raw, offset: idx });
-    } else if (raw === 'null') {
-      tokens.push({ type: 'null', text: raw, offset: idx });
-    } else {
-      tokens.push({ type: 'number', text: raw, offset: idx });
-    }
+    pushMatchedJsonToken(raw, idx, tokens, maxTokens);
     lastIndex = idx + raw.length;
   }
 
-  if (lastIndex < jsonText.length) {
+  if (tokens.length < maxTokens && lastIndex < jsonText.length) {
     tokens.push({ type: 'punct', text: jsonText.slice(lastIndex), offset: lastIndex });
   }
   return tokens;
+}
+
+export interface TruncatedJsonPreview {
+  tokens: JsonToken[];
+  truncated: boolean;
+  totalChars: number;
+  shownChars: number;
+  totalCharsExact: boolean;
+}
+
+function sliceAtLineBoundary(fullText: string, maxChars: number): string {
+  const candidate = sliceUtf16Safe(fullText, maxChars);
+  const lastNewline = candidate.lastIndexOf('\n');
+  if (lastNewline > Math.max(0, maxChars - 1000)) {
+    return candidate.slice(0, lastNewline);
+  }
+  return candidate;
+}
+
+export function buildTruncatedJsonPreview(
+  fullText: string,
+  maxChars = MAX_JSON_PREVIEW_CHARS,
+  maxTokens = MAX_JSON_PREVIEW_TOKENS,
+  preTruncated = false,
+): TruncatedJsonPreview {
+  const truncatedByChars = preTruncated || fullText.length > maxChars;
+  const previewText = fullText.length > maxChars ? sliceAtLineBoundary(fullText, maxChars) : fullText;
+  const tokens = tokenizeJson(previewText, maxTokens + 1);
+  const truncatedByTokens = tokens.length > maxTokens;
+  const cappedTokens = truncatedByTokens ? tokens.slice(0, maxTokens) : tokens;
+  const shownChars = truncatedByTokens
+    ? cappedTokens.reduce((sum, tok) => sum + tok.text.length, 0)
+    : previewText.length;
+
+  return {
+    tokens: cappedTokens,
+    truncated: truncatedByChars || truncatedByTokens,
+    totalChars: fullText.length,
+    shownChars,
+    totalCharsExact: !preTruncated,
+  };
 }
 
 export function tokenColor(type: JsonToken['type']): string {

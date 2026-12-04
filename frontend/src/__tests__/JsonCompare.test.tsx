@@ -1934,6 +1934,162 @@ describe('JSON Compare: Security & resilience guards', () => {
     expect(await within(baselinePane).findByRole('alert')).toHaveTextContent(/20 MB/i);
     expect(baselineBox).toHaveValue(oversizedBaselinePayload);
   });
+
+  it('bounds serializeSortedPayloadPreview by char budget and depth without full JSON.stringify, checks undefined in serializeSortedPayload, and skips serialization when depthExceeded', async () => {
+    const {
+      MAX_JSON_PREVIEW_CHARS,
+      serializeSortedPayload,
+      serializeSortedPayloadPreview,
+    } = await import('../utils/jsonCompareExport');
+    const { renderHook, act } = await import('@testing-library/react');
+    const { useJsonCompareDerived } = await import('../hooks/useJsonCompareDerived');
+
+    expect(() => serializeSortedPayload(undefined)).toThrow(/unable to serialize/i);
+
+    // 0. Exact parity with JSON.stringify(payload, null, 2) on normal payloads
+    const paritySamples: unknown[] = [
+      [],
+      {},
+      { emptyObj: {}, emptyArr: [], onlyUndef: undefined },
+      [undefined, null, true, false, 0, -0, Number.NaN, Number.POSITIVE_INFINITY, 'hello\n"world"'],
+      { a: { b: [1, { c: 'x', d: undefined }] }, z: 42 },
+    ];
+    for (const sample of paritySamples) {
+      const res = serializeSortedPayloadPreview(sample);
+      expect(res.error).toBeNull();
+      expect(res.truncated).toBe(false);
+      expect(res.text).toBe(JSON.stringify(sample, null, 2));
+    }
+
+    // 1. Bounded streaming stops around MAX_JSON_PREVIEW_CHARS without calling JSON.stringify on root array
+    const stringifySpy = vi.spyOn(JSON, 'stringify');
+    const hugeItems = Array.from({ length: 5000 }, (_, i) => ({
+      id: `REC-${i}`,
+      payload: '0123456789abcdef'.repeat(4),
+    }));
+    const largePreview = serializeSortedPayloadPreview(hugeItems);
+    expect(largePreview.error).toBeNull();
+    expect(largePreview.truncated).toBe(true);
+    expect(largePreview.text.length).toBeLessThanOrEqual(MAX_JSON_PREVIEW_CHARS + 1);
+    expect(stringifySpy).not.toHaveBeenCalledWith(hugeItems, null, 2);
+
+    // 2. Massive single string is safely sliced before serialization
+    const hugeSingleString = { big: 'A'.repeat(MAX_JSON_PREVIEW_CHARS * 4) };
+    const singleStringPreview = serializeSortedPayloadPreview(hugeSingleString);
+    expect(singleStringPreview.error).toBeNull();
+    expect(singleStringPreview.truncated).toBe(true);
+    expect(singleStringPreview.text.length).toBeLessThanOrEqual(MAX_JSON_PREVIEW_CHARS + 1);
+
+    // 3. Enforces MAX_JSON_DEPTH cleanly in serializeSortedPayloadPreview
+    let deepObj: unknown = 'leaf';
+    for (let i = 0; i < 80; i += 1) {
+      deepObj = { nested: deepObj };
+    }
+    const deepPreview = serializeSortedPayloadPreview(deepObj);
+    expect(deepPreview.error).toBeNull();
+    expect(deepPreview.truncated).toBe(true);
+    expect(deepPreview.text).toContain('Max depth');
+
+    // 4. useJsonCompareDerived skips serialization entirely when depthExceeded is true
+    stringifySpy.mockClear();
+    const deepText = JSON.stringify(deepObj);
+    stringifySpy.mockClear();
+    const { result } = renderHook(() =>
+      useJsonCompareDerived({
+        baselineText: deepText,
+        comparisonText: deepText,
+        baselineActionError: null,
+        comparisonActionError: null,
+        arrayPath: null,
+        sortField: '',
+        sortDirection: 'asc',
+        matchByKey: true,
+        ignoreKeyOrder: true,
+        filterMode: 'all',
+        resultsView: 'json',
+        pageState: 1,
+      }),
+    );
+    expect(result.current.compareResult?.depthExceeded).toBe(true);
+    expect(result.current.sortedBaselineText).toBe('');
+    expect(result.current.sortedBaselineError).toMatch(/maximum nesting depth/i);
+    expect(result.current.sortedComparisonError).toMatch(/maximum nesting depth/i);
+    expect(stringifySpy).not.toHaveBeenCalled();
+
+    // Ensure UI renders the depth alert in Sorted Side-by-Side JSON cleanly
+    stringifySpy.mockRestore();
+    const user = userEvent.setup();
+    render(<App />);
+    await screen.findByDisplayValue('Orders Schema');
+    await user.click(screen.getByRole('button', { name: /json compare/i }));
+    fireEvent.change(screen.getByLabelText(/baseline json/i), { target: { value: deepText } });
+    fireEvent.change(screen.getByLabelText(/comparison json/i), { target: { value: deepText } });
+    const resultsRegion = screen.getByRole('region', { name: /diff results/i });
+    await user.click(within(resultsRegion).getByRole('button', { name: /sorted side-by-side json/i }));
+    const sortedBaselineRegion = within(resultsRegion).getByRole('region', {
+      name: /sorted baseline json/i,
+    });
+    expect(within(sortedBaselineRegion).getByRole('alert')).toHaveTextContent(/64 levels/i);
+
+    // Silence unused act import lint if any
+    expect(typeof act).toBe('function');
+  });
+
+  it('memoizes hook return objects in useJsonCompareEditors, useJsonCompareExports, and useJsonCompareState', async () => {
+    const { renderHook, act } = await import('@testing-library/react');
+    const { useJsonCompareEditors } = await import('../hooks/useJsonCompareEditors');
+    const { useJsonCompareExports } = await import('../hooks/useJsonCompareExports');
+    const { useJsonCompareState } = await import('../hooks/useJsonCompareState');
+
+    const editorsHook = renderHook(() => useJsonCompareEditors());
+    const firstEditorsRef = editorsHook.result.current;
+    editorsHook.rerender();
+    expect(editorsHook.result.current).toBe(firstEditorsRef);
+
+    const compareOptions = {
+      arrayPath: null,
+      sortField: '',
+      sortDirection: 'asc' as const,
+      matchByKey: true,
+      ignoreKeyOrder: true,
+    };
+    const exportsHook = renderHook(() =>
+      useJsonCompareExports({
+        compareResult: null,
+        compareOptions,
+        baselineFilename: null,
+        comparisonFilename: null,
+      }),
+    );
+    const firstExportsRef = exportsHook.result.current;
+    exportsHook.rerender();
+    expect(exportsHook.result.current).toBe(firstExportsRef);
+
+    const stateHook = renderHook(() => useJsonCompareState());
+    const firstStateRef = stateHook.result.current;
+    const firstLoadFn = firstStateRef.loadPayloadForTarget;
+    stateHook.rerender();
+    expect(stateHook.result.current).toBe(firstStateRef);
+
+    act(() => {
+      stateHook.result.current.editors.onUpdateText('baseline', '{"a":1}');
+    });
+    // loadPayloadForTarget must remain referentially stable even after editor text changes
+    expect(stateHook.result.current.loadPayloadForTarget).toBe(firstLoadFn);
+
+    act(() => {
+      stateHook.result.current.results.onFilterModeChange('changes');
+    });
+    // Changing filterMode must NOT invalidate controls or editors slice references
+    const afterFilterEditors = stateHook.result.current.editors;
+    const afterFilterControls = stateHook.result.current.controls;
+    act(() => {
+      stateHook.result.current.results.onFilterModeChange('all');
+    });
+    expect(stateHook.result.current.editors).toBe(afterFilterEditors);
+    expect(stateHook.result.current.controls).toBe(afterFilterControls);
+  });
 });
+
 
 

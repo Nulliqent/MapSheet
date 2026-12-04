@@ -290,4 +290,82 @@ describe('Step 4: Preview & Export', () => {
 
     clickSpy.mockRestore();
   });
+
+  it('guards getNestedValue against prototype traversal, handles RangeError in formatters, and caps Step 4 JSON preview tokens on huge cell strings', async () => {
+    const {
+      formatCellValue,
+      formatPreviewJson,
+      getNestedValue,
+      MAX_JSON_PREVIEW_CHARS,
+      MAX_JSON_PREVIEW_TOKENS,
+    } = await import('../utils/jsonPreview');
+    const { getNestedValue: getMappingNestedValue } = await import('../utils/mappingHelpers');
+
+    const craftedRecord = JSON.parse(
+      '{"__proto__":{"polluted":"yes"},"constructor":{"bad":1},"prototype":{"p":2},"order":{"id":"ORD-1"},"items":["a","b"]}',
+    ) as Record<string, unknown>;
+
+    for (const fn of [getNestedValue, getMappingNestedValue]) {
+      expect(fn(craftedRecord, '__proto__.polluted')).toBeUndefined();
+      expect(fn(craftedRecord, 'constructor.bad')).toBeUndefined();
+      expect(fn(craftedRecord, 'prototype.p')).toBeUndefined();
+      expect(fn(craftedRecord, 'toString')).toBeUndefined();
+      expect(fn(craftedRecord, 'items.0')).toBeUndefined();
+      expect(fn(craftedRecord, 'items.length')).toBeUndefined();
+      expect(fn(craftedRecord, 'order.id')).toBe('ORD-1');
+    }
+
+    const origStringify = JSON.stringify;
+    const rangeSpy = vi.spyOn(JSON, 'stringify').mockImplementation(
+      (...args: Parameters<typeof JSON.stringify>) => {
+        const val = args[0];
+        if (typeof val === 'object' && val !== null && 'boom' in (val as Record<string, unknown>)) {
+          throw new RangeError('Invalid string length');
+        }
+        if (Array.isArray(val) && val.some((item) => item && typeof item === 'object' && 'boom' in item)) {
+          throw new RangeError('Invalid string length');
+        }
+        return origStringify(...args);
+      },
+    );
+
+    expect(formatCellValue({ boom: true })).toMatch(/unserializable/i);
+    expect(formatPreviewJson([{ boom: true }], true)).toMatch(/serialization limits/i);
+    rangeSpy.mockRestore();
+
+    // Huge cell strings in Step 4 preview must be capped cleanly without unbounded DOM spans
+    const hugeNote = 'X'.repeat(MAX_JSON_PREVIEW_CHARS * 2);
+    mockedApi.previewTransform.mockResolvedValue({
+      records: [{ order: { id: 'HUGE-1', amount: 1, currency: hugeNote } }],
+      row_meta: [
+        {
+          table_id: 'upload-a::US',
+          upload_id: 'upload-a',
+          source_file: 'orders_us.xlsx',
+          sheet: 'US',
+          row_number: 2,
+          is_valid: true,
+          errors: [],
+        },
+      ],
+      total_rows: 1,
+      valid_rows: 1,
+      invalid_rows: 0,
+      filtered_total: 1,
+      page: 1,
+      page_size: 25,
+      errors: [],
+      field_error_summary: {},
+    });
+
+    const user = userEvent.setup();
+    await navigateToStep4(user);
+    await screen.findByText('HUGE-1');
+
+    const jsonCode = screen.getByTestId('json-preview-code');
+    expect((jsonCode.textContent ?? '').length).toBeLessThanOrEqual(MAX_JSON_PREVIEW_CHARS);
+    expect(jsonCode.querySelectorAll('span').length).toBeLessThanOrEqual(MAX_JSON_PREVIEW_TOKENS);
+    expect(screen.getByRole('status')).toHaveTextContent(/preview truncated/i);
+  });
 });
+

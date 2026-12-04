@@ -4,6 +4,8 @@ import type {
   MergeFillRules,
   SelectedSourceTable,
 } from '../types/domain';
+import { isPlainObject } from './jsonCompareSort';
+import { sanitizeMergeOverrides } from './tableCleanup';
 
 export interface ProfileExportPayload {
   name: string;
@@ -70,6 +72,16 @@ export function parseImportedProfileJson(
   ) {
     throw new Error('Invalid Mapping Profile JSON: expected name, source_headers, and mappings.');
   }
+  let mergeRules: MergeFillRules | null = null;
+  if (isPlainObject(parsed.merge_rules)) {
+    const rawRules = parsed.merge_rules as unknown as Partial<MergeFillRules>;
+    mergeRules = {
+      default_vertical: rawRules.default_vertical ?? 'unconfirmed',
+      default_horizontal: rawRules.default_horizontal ?? 'unconfirmed',
+      column_overrides: sanitizeMergeOverrides(rawRules.column_overrides),
+      region_overrides: sanitizeMergeOverrides(rawRules.region_overrides),
+    };
+  }
   return {
     name: parsed.name.trim() || fallbackFilename.replace(/\.json$/i, ''),
     schema_id: schemaId,
@@ -78,9 +90,6 @@ export function parseImportedProfileJson(
     column_ignore_rules: Array.isArray(parsed.column_ignore_rules)
       ? (parsed.column_ignore_rules as ColumnGarbageRule[])
       : [],
-    merge_rules:
-      parsed.merge_rules && typeof parsed.merge_rules === 'object'
-        ? (parsed.merge_rules as MergeFillRules)
-        : null,
+    merge_rules: mergeRules,
   };
 }

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { CompareOptions, CompareResult, CompareTarget } from '../types/jsonCompare';
 import { toErrorMessage } from '../utils/jsonCompare';
 import {
@@ -124,13 +124,24 @@ export function useJsonCompareExports({
     [downloadSortedTarget],
   );
 
-  return {
-    copiedReport,
-    exportError,
-    clearExportFeedback,
-    copyDiffReport,
-    downloadDiffReport,
-    downloadSortedBaseline,
-    downloadSortedComparison,
-  };
+  return useMemo(
+    () => ({
+      copiedReport,
+      exportError,
+      clearExportFeedback,
+      copyDiffReport,
+      downloadDiffReport,
+      downloadSortedBaseline,
+      downloadSortedComparison,
+    }),
+    [
+      copiedReport,
+      exportError,
+      clearExportFeedback,
+      copyDiffReport,
+      downloadDiffReport,
+      downloadSortedBaseline,
+      downloadSortedComparison,
+    ],
+  );
 }

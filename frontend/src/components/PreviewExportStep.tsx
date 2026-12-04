@@ -170,6 +170,9 @@ export function PreviewExportStep({
           exportMode={state.exportMode}
           invalidRows={state.invalidRows}
           jsonTokens={state.jsonTokens}
+          previewTruncated={state.jsonPreviewTruncated}
+          previewShownChars={state.jsonPreviewShownChars}
+          previewTotalChars={state.jsonPreviewTotalChars}
           onPrettyChange={state.setPretty}
         />
       </div>

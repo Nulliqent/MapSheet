@@ -6,16 +6,28 @@ import type {
   DiffReportPayload,
   DiffReportRecord,
 } from '../types/jsonCompare';
-import { downloadJsonFile, slugifyFilename, tokenizeJson } from './jsonPreview';
-import type { JsonToken } from './jsonPreview';
+import {
+  buildTruncatedJsonPreview,
+  downloadJsonFile,
+  MAX_JSON_PREVIEW_CHARS,
+  MAX_JSON_PREVIEW_TOKENS,
+  sliceUtf16Safe,
+  slugifyFilename,
+} from './jsonPreview';
+import type { TruncatedJsonPreview } from './jsonPreview';
 import { toErrorMessage } from './jsonCompare';
+import { getSafeOwnValue, isPlainObject, MAX_JSON_DEPTH } from './jsonCompareSort';
 
-export { downloadJsonFile };
+export {
+  buildTruncatedJsonPreview,
+  downloadJsonFile,
+  MAX_JSON_PREVIEW_CHARS,
+  MAX_JSON_PREVIEW_TOKENS,
+};
+export type { TruncatedJsonPreview };
 
-export const DIFF_PAGE_SIZE = 50;
-export const MAX_JSON_PREVIEW_CHARS = 50_000;
-export const MAX_JSON_PREVIEW_TOKENS = 5_000;
 const MAX_FILENAME_SEGMENT_CHARS = 80;
+export const DIFF_PAGE_SIZE = 50;
 
 export interface DiffPaginationSlice {
   page: number;
@@ -43,7 +55,11 @@ export function paginateDiffRecords(
 
 export function serializeSortedPayload(payload: unknown): string {
   try {
-    return JSON.stringify(payload, null, 2);
+    const text = JSON.stringify(payload, null, 2);
+    if (text === undefined) {
+      throw new Error('Unable to serialize Sorted JSON payload.');
+    }
+    return text;
   } catch (err: unknown) {
     if (err instanceof RangeError) {
       throw new Error('Sorted JSON payload exceeds browser serialization limits.');
@@ -54,56 +70,181 @@ export function serializeSortedPayload(payload: unknown): string {
 
 export interface SerializedPreviewResult {
   text: string;
+  truncated: boolean;
   error: string | null;
 }
 
-export function serializeSortedPayloadPreview(payload: unknown): SerializedPreviewResult {
-  try {
-    return { text: serializeSortedPayload(payload), error: null };
-  } catch (err: unknown) {
+interface PreviewPrintState {
+  chunks: string[];
+  length: number;
+  maxChars: number;
+  charLimitHit: boolean;
+  depthCapped: boolean;
+}
+
+function isJsonOmittedValue(value: unknown): boolean {
+  return value === undefined || typeof value === 'function' || typeof value === 'symbol';
+}
+
+function pushPreviewChunk(state: PreviewPrintState, chunk: string): boolean {
+  if (state.charLimitHit) return true;
+  const remaining = state.maxChars + 1 - state.length;
+  if (chunk.length >= remaining) {
+    state.chunks.push(chunk.length > remaining ? sliceUtf16Safe(chunk, remaining) : chunk);
+    state.length += remaining;
+    state.charLimitHit = true;
+    return true;
+  }
+  state.chunks.push(chunk);
+  state.length += chunk.length;
+  return false;
+}
+
+function appendPrettyString(value: string, state: PreviewPrintState): void {
+  const remaining = Math.max(0, state.maxChars + 1 - state.length);
+  if (value.length > remaining) {
+    const sliced = sliceUtf16Safe(value, remaining);
+    pushPreviewChunk(state, JSON.stringify(sliced) ?? '""');
+    state.charLimitHit = true;
+    return;
+  }
+  pushPreviewChunk(state, JSON.stringify(value) ?? '""');
+}
+
+function appendPrettyPrimitive(value: unknown, state: PreviewPrintState): boolean {
+  if (value === null) {
+    pushPreviewChunk(state, 'null');
+    return true;
+  }
+  if (typeof value === 'boolean') {
+    pushPreviewChunk(state, value ? 'true' : 'false');
+    return true;
+  }
+  if (typeof value === 'number') {
+    pushPreviewChunk(state, JSON.stringify(value) ?? 'null');
+    return true;
+  }
+  if (typeof value === 'string') {
+    appendPrettyString(value, state);
+    return true;
+  }
+  return false;
+}
+
+function appendPrettyArray(arr: unknown[], depth: number, state: PreviewPrintState): void {
+  if (arr.length === 0) {
+    pushPreviewChunk(state, '[]');
+    return;
+  }
+  if (pushPreviewChunk(state, '[\n')) return;
+  const innerIndent = '  '.repeat(depth + 1);
+  const outerIndent = '  '.repeat(depth);
+  for (let i = 0; i < arr.length; i += 1) {
+    if (i > 0 && pushPreviewChunk(state, ',\n')) return;
+    if (pushPreviewChunk(state, innerIndent)) return;
+    const item = isJsonOmittedValue(arr[i]) ? null : arr[i];
+    appendPrettyValue(item, depth + 1, state);
+    if (state.charLimitHit) return;
+  }
+  pushPreviewChunk(state, `\n${outerIndent}]`);
+}
+
+function appendPrettyObjectEntry(
+  key: string,
+  val: unknown,
+  depth: number,
+  innerIndent: string,
+  wroteAny: boolean,
+  state: PreviewPrintState,
+): boolean {
+  const prefix = wroteAny ? `,\n${innerIndent}` : `{\n${innerIndent}`;
+  if (pushPreviewChunk(state, prefix)) return false;
+  appendPrettyString(key, state);
+  if (state.charLimitHit || pushPreviewChunk(state, ': ')) return false;
+  appendPrettyValue(val, depth + 1, state);
+  return !state.charLimitHit;
+}
+
+function appendPrettyObject(
+  obj: Record<string, unknown>,
+  depth: number,
+  state: PreviewPrintState,
+): void {
+  const innerIndent = '  '.repeat(depth + 1);
+  const outerIndent = '  '.repeat(depth);
+  let wroteAny = false;
+  for (const key of Object.keys(obj)) {
+    const val = getSafeOwnValue(obj, key);
+    if (isJsonOmittedValue(val)) continue;
+    const ok = appendPrettyObjectEntry(key, val, depth, innerIndent, wroteAny, state);
+    wroteAny = true;
+    if (!ok) return;
+  }
+  if (!wroteAny) {
+    pushPreviewChunk(state, '{}');
+    return;
+  }
+  pushPreviewChunk(state, `\n${outerIndent}}`);
+}
+
+function appendPrettyValue(value: unknown, depth: number, state: PreviewPrintState): void {
+  if (state.charLimitHit || appendPrettyPrimitive(value, state)) return;
+  if (depth > MAX_JSON_DEPTH) {
+    state.depthCapped = true;
+    pushPreviewChunk(state, `"[Max depth ${MAX_JSON_DEPTH} exceeded]"`);
+    return;
+  }
+  if (Array.isArray(value)) {
+    appendPrettyArray(value, depth, state);
+    return;
+  }
+  if (isPlainObject(value) && !(value instanceof Date)) {
+    appendPrettyObject(value, depth, state);
+    return;
+  }
+  const serialized = JSON.stringify(value);
+  pushPreviewChunk(state, serialized ?? 'null');
+}
+
+export function serializeSortedPayloadPreview(
+  payload: unknown,
+  maxChars = MAX_JSON_PREVIEW_CHARS,
+): SerializedPreviewResult {
+  if (isJsonOmittedValue(payload)) {
     return {
       text: '',
+      truncated: false,
+      error: 'Unable to serialize Sorted JSON payload.',
+    };
+  }
+  try {
+    const state: PreviewPrintState = {
+      chunks: [],
+      length: 0,
+      maxChars,
+      charLimitHit: false,
+      depthCapped: false,
+    };
+    appendPrettyValue(payload, 0, state);
+    return {
+      text: state.chunks.join(''),
+      truncated: state.charLimitHit || state.depthCapped,
+      error: null,
+    };
+  } catch (err: unknown) {
+    if (err instanceof RangeError) {
+      return {
+        text: '',
+        truncated: false,
+        error: 'Sorted JSON payload exceeds browser serialization limits.',
+      };
+    }
+    return {
+      text: '',
+      truncated: false,
       error: toErrorMessage(err, 'Sorted JSON preview unavailable: payload exceeds browser limits.'),
     };
   }
-}
-
-export interface TruncatedJsonPreview {
-  tokens: JsonToken[];
-  truncated: boolean;
-  totalChars: number;
-  shownChars: number;
-}
-
-function sliceAtLineBoundary(fullText: string, maxChars: number): string {
-  const candidate = fullText.slice(0, maxChars);
-  const lastNewline = candidate.lastIndexOf('\n');
-  if (lastNewline > Math.max(0, maxChars - 1000)) {
-    return candidate.slice(0, lastNewline);
-  }
-  return candidate;
-}
-
-export function buildTruncatedJsonPreview(
-  fullText: string,
-  maxChars = MAX_JSON_PREVIEW_CHARS,
-  maxTokens = MAX_JSON_PREVIEW_TOKENS,
-): TruncatedJsonPreview {
-  const truncatedByChars = fullText.length > maxChars;
-  const previewText = truncatedByChars ? sliceAtLineBoundary(fullText, maxChars) : fullText;
-  const allTokens = tokenizeJson(previewText);
-  const truncatedByTokens = allTokens.length > maxTokens;
-  const tokens = truncatedByTokens ? allTokens.slice(0, maxTokens) : allTokens;
-  const shownChars = truncatedByTokens
-    ? tokens.reduce((sum, tok) => sum + tok.text.length, 0)
-    : previewText.length;
-
-  return {
-    tokens,
-    truncated: truncatedByChars || truncatedByTokens,
-    totalChars: fullText.length,
-    shownChars,
-  };
 }
 
 function sanitizeFilenameSegment(rawName: string, fallback: string): string {

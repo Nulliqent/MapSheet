@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import type { CompareResult, CompareTarget } from '../types/jsonCompare';
 import {
   formatJsonText,
@@ -174,17 +174,32 @@ export function useJsonCompareEditors() {
     }));
   }, []);
 
-  return {
-    baseline: panes.baseline,
-    comparison: panes.comparison,
-    updateText,
-    loadPayloadForTarget,
-    clearTarget,
-    formatTarget,
-    minifyTarget,
-    sortKeysTarget,
-    applySortedToEditors,
-    loadFileForTarget,
-    swapTargets,
-  };
+  return useMemo(
+    () => ({
+      baseline: panes.baseline,
+      comparison: panes.comparison,
+      updateText,
+      loadPayloadForTarget,
+      clearTarget,
+      formatTarget,
+      minifyTarget,
+      sortKeysTarget,
+      applySortedToEditors,
+      loadFileForTarget,
+      swapTargets,
+    }),
+    [
+      panes.baseline,
+      panes.comparison,
+      updateText,
+      loadPayloadForTarget,
+      clearTarget,
+      formatTarget,
+      minifyTarget,
+      sortKeysTarget,
+      applySortedToEditors,
+      loadFileForTarget,
+      swapTargets,
+    ],
+  );
 }

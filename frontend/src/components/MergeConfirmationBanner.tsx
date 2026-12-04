@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { AlertTriangle, CheckCircle2 } from 'lucide-react';
 import type { MergedRegion, MergeFillRules } from '../types/domain';
-import { countUnconfirmedMerges } from '../utils/tableCleanup';
+import { isUnsafePathSegment } from '../utils/jsonCompareSort';
+import { countUnconfirmedMerges, updateMergeOverrides } from '../utils/tableCleanup';
 import { MergeOverridesPanel } from './MergeOverridesPanel';
 import type { MergeOverrideValue } from './MergeOverridesPanel';
 import { MergePolicyControls } from './MergePolicyControls';
@@ -45,7 +46,11 @@ export function MergeConfirmationBanner({
   const isAllConfirmed = unconfirmed.total === 0;
 
   const mergedColumns = Array.from(
-    new Set(mergedRegions.map((r) => r.column_header).filter((h): h is string => Boolean(h))),
+    new Set(
+      mergedRegions
+        .map((r) => r.column_header)
+        .filter((h): h is string => typeof h === 'string' && h.length > 0 && !isUnsafePathSegment(h)),
+    ),
   );
 
   const setDefaultVertical = (action: 'fill' | 'keep_blank') => {
@@ -57,23 +62,19 @@ export function MergeConfirmationBanner({
   };
 
   const setColumnOverride = (column: string, action: MergeOverrideValue) => {
-    const nextOverrides = { ...mergeRules.column_overrides };
-    if (action === 'inherit') {
-      delete nextOverrides[column];
-    } else {
-      nextOverrides[column] = action;
-    }
-    onChange({ ...mergeRules, column_overrides: nextOverrides });
+    if (!column || isUnsafePathSegment(column)) return;
+    onChange({
+      ...mergeRules,
+      column_overrides: updateMergeOverrides(mergeRules.column_overrides, column, action),
+    });
   };
 
   const setRegionOverride = (regionId: string, action: MergeOverrideValue) => {
-    const nextOverrides = { ...mergeRules.region_overrides };
-    if (action === 'inherit') {
-      delete nextOverrides[regionId];
-    } else {
-      nextOverrides[regionId] = action;
-    }
-    onChange({ ...mergeRules, region_overrides: nextOverrides });
+    if (!regionId || isUnsafePathSegment(regionId)) return;
+    onChange({
+      ...mergeRules,
+      region_overrides: updateMergeOverrides(mergeRules.region_overrides, regionId, action),
+    });
   };
 
   return (

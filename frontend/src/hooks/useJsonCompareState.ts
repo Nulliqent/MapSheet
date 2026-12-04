@@ -25,7 +25,19 @@ export interface JsonCompareState {
 }
 
 export function useJsonCompareState(): JsonCompareState {
-  const editorsState = useJsonCompareEditors();
+  const {
+    baseline: baselinePane,
+    comparison: comparisonPane,
+    updateText,
+    loadPayloadForTarget: setEditorPayloadForTarget,
+    clearTarget,
+    formatTarget,
+    minifyTarget,
+    sortKeysTarget,
+    applySortedToEditors,
+    loadFileForTarget,
+    swapTargets,
+  } = useJsonCompareEditors();
   const [arrayPath, setArrayPathState] = useState<string | null>(null);
   const [sortField, setSortFieldState] = useState('');
   const [sortDirection, setSortDirectionState] = useState<SortDirection>('asc');
@@ -35,11 +47,29 @@ export function useJsonCompareState(): JsonCompareState {
   const [resultsView, setResultsView] = useState<CompareResultsViewMode>('table');
   const [pageState, setPageState] = useState(1);
 
-  const derived = useJsonCompareDerived({
-    baselineText: editorsState.baseline.text,
-    comparisonText: editorsState.comparison.text,
-    baselineActionError: editorsState.baseline.actionError,
-    comparisonActionError: editorsState.comparison.actionError,
+  const {
+    baselineParsed,
+    comparisonParsed,
+    baselineError,
+    comparisonError,
+    arrayPaths,
+    arrayPath: derivedArrayPath,
+    compareKeys,
+    sortField: derivedSortField,
+    compareOptions,
+    compareResult,
+    pagination,
+    sortedBaselineText,
+    sortedBaselineTruncated,
+    sortedBaselineError,
+    sortedComparisonText,
+    sortedComparisonTruncated,
+    sortedComparisonError,
+  } = useJsonCompareDerived({
+    baselineText: baselinePane.text,
+    comparisonText: comparisonPane.text,
+    baselineActionError: baselinePane.actionError,
+    comparisonActionError: comparisonPane.actionError,
     arrayPath,
     sortField,
     sortDirection,
@@ -50,44 +80,52 @@ export function useJsonCompareState(): JsonCompareState {
     pageState,
   });
 
-  const exportsState = useJsonCompareExports({
-    compareResult: derived.compareResult,
-    compareOptions: derived.compareOptions,
-    baselineFilename: editorsState.baseline.filename,
-    comparisonFilename: editorsState.comparison.filename,
+  const {
+    copiedReport,
+    exportError,
+    clearExportFeedback,
+    copyDiffReport,
+    downloadDiffReport,
+    downloadSortedBaseline,
+    downloadSortedComparison,
+  } = useJsonCompareExports({
+    compareResult,
+    compareOptions,
+    baselineFilename: baselinePane.filename,
+    comparisonFilename: comparisonPane.filename,
   });
 
-  const clearExportFeedback = exportsState.clearExportFeedback;
   const resetComparisonViewCursor = useCallback(() => {
     setPageState(1);
     clearExportFeedback();
   }, [clearExportFeedback]);
 
+  const totalPages = pagination.totalPages;
   const setPage = useCallback(
     (nextPage: number) => {
-      setPageState(Math.min(Math.max(1, nextPage), derived.pagination.totalPages));
+      setPageState(Math.min(Math.max(1, nextPage), totalPages));
     },
-    [derived.pagination.totalPages],
+    [totalPages],
   );
 
   const loadPayloadForTarget = useCallback(
     (target: CompareTarget, text: string, filename: string | null = null) => {
-      editorsState.loadPayloadForTarget(target, text, filename);
+      setEditorPayloadForTarget(target, text, filename);
       resetComparisonViewCursor();
     },
-    [editorsState, resetComparisonViewCursor],
+    [setEditorPayloadForTarget, resetComparisonViewCursor],
   );
 
   const controls: JsonCompareControlsSlice = useMemo(
     () => ({
-      arrayPaths: derived.arrayPaths,
-      arrayPath: derived.arrayPath,
-      compareKeys: derived.compareKeys,
-      sortField: derived.sortField,
+      arrayPaths,
+      arrayPath: derivedArrayPath,
+      compareKeys,
+      sortField: derivedSortField,
       sortDirection,
       matchByKey,
       ignoreKeyOrder,
-      canApplySort: Boolean(derived.compareResult && !derived.compareResult.depthExceeded),
+      canApplySort: Boolean(compareResult && !compareResult.depthExceeded),
       onArrayPathChange: (path) => {
         setArrayPathState(path);
         resetComparisonViewCursor();
@@ -109,25 +147,26 @@ export function useJsonCompareState(): JsonCompareState {
         resetComparisonViewCursor();
       },
       onApplySortToEditors: () => {
-        if (editorsState.applySortedToEditors(derived.compareResult)) {
+        if (applySortedToEditors(compareResult)) {
           resetComparisonViewCursor();
         }
       },
       onSwapTargets: () => {
-        editorsState.swapTargets();
+        swapTargets();
         resetComparisonViewCursor();
       },
     }),
     [
-      derived.arrayPaths,
-      derived.arrayPath,
-      derived.compareKeys,
-      derived.sortField,
-      derived.compareResult,
+      arrayPaths,
+      derivedArrayPath,
+      compareKeys,
+      derivedSortField,
+      compareResult,
       sortDirection,
       matchByKey,
       ignoreKeyOrder,
-      editorsState,
+      applySortedToEditors,
+      swapTargets,
       resetComparisonViewCursor,
     ],
   );
@@ -135,67 +174,78 @@ export function useJsonCompareState(): JsonCompareState {
   const editors: JsonCompareEditorsSlice = useMemo(
     () => ({
       baseline: {
-        text: editorsState.baseline.text,
-        filename: editorsState.baseline.filename,
-        parsed: derived.baselineParsed,
-        error: derived.baselineError,
+        text: baselinePane.text,
+        filename: baselinePane.filename,
+        parsed: baselineParsed,
+        error: baselineError,
       },
       comparison: {
-        text: editorsState.comparison.text,
-        filename: editorsState.comparison.filename,
-        parsed: derived.comparisonParsed,
-        error: derived.comparisonError,
+        text: comparisonPane.text,
+        filename: comparisonPane.filename,
+        parsed: comparisonParsed,
+        error: comparisonError,
       },
       onUpdateText: (target, text) => {
-        editorsState.updateText(target, text);
+        updateText(target, text);
         resetComparisonViewCursor();
       },
       onLoadFile: (target, file) => {
-        void editorsState.loadFileForTarget(target, file).then((loaded) => {
+        void loadFileForTarget(target, file).then((loaded) => {
           if (loaded) resetComparisonViewCursor();
         });
       },
       onFormat: (target) => {
-        if (editorsState.formatTarget(target)) resetComparisonViewCursor();
+        if (formatTarget(target)) resetComparisonViewCursor();
       },
       onMinify: (target) => {
-        if (editorsState.minifyTarget(target)) resetComparisonViewCursor();
+        if (minifyTarget(target)) resetComparisonViewCursor();
       },
       onSortKeys: (target) => {
-        if (editorsState.sortKeysTarget(target)) resetComparisonViewCursor();
+        if (sortKeysTarget(target)) resetComparisonViewCursor();
       },
       onClear: (target) => {
-        editorsState.clearTarget(target);
+        clearTarget(target);
         resetComparisonViewCursor();
       },
     }),
     [
-      editorsState,
-      derived.baselineParsed,
-      derived.baselineError,
-      derived.comparisonParsed,
-      derived.comparisonError,
+      baselinePane.text,
+      baselinePane.filename,
+      comparisonPane.text,
+      comparisonPane.filename,
+      baselineParsed,
+      baselineError,
+      comparisonParsed,
+      comparisonError,
+      updateText,
+      loadFileForTarget,
+      formatTarget,
+      minifyTarget,
+      sortKeysTarget,
+      clearTarget,
       resetComparisonViewCursor,
     ],
   );
 
   const results: JsonCompareResultsSlice = useMemo(
     () => ({
-      compareResult: derived.compareResult,
+      compareResult,
       filterMode,
       resultsView,
-      sortedBaselineText: derived.sortedBaselineText,
-      sortedComparisonText: derived.sortedComparisonText,
-      sortedBaselineError: derived.sortedBaselineError,
-      sortedComparisonError: derived.sortedComparisonError,
-      pagedRecords: derived.pagination.pagedRecords,
-      page: derived.pagination.page,
-      totalPages: derived.pagination.totalPages,
-      startRow: derived.pagination.startRow,
-      endRow: derived.pagination.endRow,
-      totalFilteredRows: derived.pagination.totalRows,
-      copiedReport: exportsState.copiedReport,
-      exportError: exportsState.exportError,
+      sortedBaselineText,
+      sortedComparisonText,
+      sortedBaselineTruncated,
+      sortedComparisonTruncated,
+      sortedBaselineError,
+      sortedComparisonError,
+      pagedRecords: pagination.pagedRecords,
+      page: pagination.page,
+      totalPages: pagination.totalPages,
+      startRow: pagination.startRow,
+      endRow: pagination.endRow,
+      totalFilteredRows: pagination.totalRows,
+      copiedReport,
+      exportError,
       onFilterModeChange: (mode) => {
         setFilterModeState(mode);
         resetComparisonViewCursor();
@@ -203,32 +253,44 @@ export function useJsonCompareState(): JsonCompareState {
       onResultsViewChange: setResultsView,
       onPageChange: setPage,
       onCopyDiffReport: () => {
-        void exportsState.copyDiffReport();
+        void copyDiffReport();
       },
-      onDownloadDiffReport: exportsState.downloadDiffReport,
-      onDownloadSortedBaseline: exportsState.downloadSortedBaseline,
-      onDownloadSortedComparison: exportsState.downloadSortedComparison,
+      onDownloadDiffReport: downloadDiffReport,
+      onDownloadSortedBaseline: downloadSortedBaseline,
+      onDownloadSortedComparison: downloadSortedComparison,
     }),
     [
-      derived.compareResult,
-      derived.sortedBaselineText,
-      derived.sortedComparisonText,
-      derived.sortedBaselineError,
-      derived.sortedComparisonError,
-      derived.pagination,
+      compareResult,
+      sortedBaselineText,
+      sortedComparisonText,
+      sortedBaselineTruncated,
+      sortedComparisonTruncated,
+      sortedBaselineError,
+      sortedComparisonError,
+      pagination,
       filterMode,
       resultsView,
-      exportsState,
+      copiedReport,
+      exportError,
+      copyDiffReport,
+      downloadDiffReport,
+      downloadSortedBaseline,
+      downloadSortedComparison,
       resetComparisonViewCursor,
       setPage,
     ],
   );
 
-  return {
-    hasBaselineData: editorsState.baseline.text.trim().length > 0,
-    loadPayloadForTarget,
-    controls,
-    editors,
-    results,
-  };
+  const hasBaselineData = baselinePane.text.trim().length > 0;
+
+  return useMemo(
+    () => ({
+      hasBaselineData,
+      loadPayloadForTarget,
+      controls,
+      editors,
+      results,
+    }),
+    [hasBaselineData, loadPayloadForTarget, controls, editors, results],
+  );
 }

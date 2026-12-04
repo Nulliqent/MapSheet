@@ -8,6 +8,13 @@ import type {
   RowIgnoreRules,
   SelectedSourceTable,
 } from '../types/domain';
+import {
+  getSafeOwnValue,
+  hasOwnKey,
+  isPlainObject,
+  isUnsafePathSegment,
+  setSafeOwnProperty,
+} from './jsonCompareSort';
 
 export function createDefaultMergeRules(): MergeFillRules {
   return {
@@ -80,17 +87,74 @@ export function parseRowRanges(spec: string | undefined): Set<number> {
   return result;
 }
 
+export type MergeOverrideAction = 'fill' | 'keep_blank' | 'ignore_row';
+const VALID_MERGE_OVERRIDE_ACTIONS = new Set<string>(['fill', 'keep_blank', 'ignore_row']);
+
+export function getSafeOverrideAction(
+  overrides: Record<string, MergeOverrideAction> | undefined,
+  key: string | null | undefined,
+): MergeOverrideAction | undefined {
+  if (!overrides || !isPlainObject(overrides) || !key || isUnsafePathSegment(key)) {
+    return undefined;
+  }
+  if (!hasOwnKey(overrides, key)) {
+    return undefined;
+  }
+  const value = getSafeOwnValue(overrides, key);
+  if (typeof value === 'string' && VALID_MERGE_OVERRIDE_ACTIONS.has(value)) {
+    return value as MergeOverrideAction;
+  }
+  return undefined;
+}
+
+export function sanitizeMergeOverrides(
+  overrides: Record<string, MergeOverrideAction> | undefined,
+): Record<string, MergeOverrideAction> {
+  const clean: Record<string, MergeOverrideAction> = {};
+  if (!overrides || !isPlainObject(overrides)) {
+    return clean;
+  }
+  for (const key of Object.keys(overrides)) {
+    if (isUnsafePathSegment(key)) continue;
+    const action = getSafeOwnValue(overrides, key);
+    if (typeof action === 'string' && VALID_MERGE_OVERRIDE_ACTIONS.has(action)) {
+      setSafeOwnProperty(clean, key, action);
+    }
+  }
+  return clean;
+}
+
+export function updateMergeOverrides(
+  overrides: Record<string, MergeOverrideAction> | undefined,
+  key: string,
+  action: MergeOverrideAction | 'inherit',
+): Record<string, MergeOverrideAction> {
+  const next = sanitizeMergeOverrides(overrides);
+  if (!key || isUnsafePathSegment(key)) {
+    return next;
+  }
+  if (action === 'inherit') {
+    const withoutKey: Record<string, MergeOverrideAction> = {};
+    for (const existingKey of Object.keys(next)) {
+      if (existingKey !== key) {
+        setSafeOwnProperty(withoutKey, existingKey, getSafeOwnValue(next, existingKey));
+      }
+    }
+    return withoutKey;
+  }
+  setSafeOwnProperty(next, key, action);
+  return next;
+}
+
 export function resolveMergeAction(
   region: MergedRegion,
   rules: MergeFillRules | undefined,
 ): MergeAction {
   if (!rules) return 'unconfirmed';
-  if (rules.region_overrides && region.id in rules.region_overrides) {
-    return rules.region_overrides[region.id];
-  }
-  if (region.column_header && rules.column_overrides && region.column_header in rules.column_overrides) {
-    return rules.column_overrides[region.column_header];
-  }
+  const regionOverride = getSafeOverrideAction(rules.region_overrides, region.id);
+  if (regionOverride) return regionOverride;
+  const columnOverride = getSafeOverrideAction(rules.column_overrides, region.column_header);
+  if (columnOverride) return columnOverride;
   if (region.direction === 'horizontal') {
     return rules.default_horizontal ?? 'unconfirmed';
   }

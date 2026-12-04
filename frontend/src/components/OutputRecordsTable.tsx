@@ -1,6 +1,6 @@
 import { AlertCircle, CheckCircle2, Loader2 } from 'lucide-react';
 import type { PreviewRowMeta, TargetField, TransformError } from '../types/domain';
-import { formatCellValue, getNestedValue } from '../utils/jsonPreview';
+import { buildOutputRecordKeys, formatCellValue, getNestedValue } from '../utils/jsonPreview';
 
 interface OutputRecordsTableProps {
   fields: TargetField[];
@@ -46,6 +46,8 @@ export function OutputRecordsTable({
     );
   }
 
+  const rowKeys = buildOutputRecordKeys(records, rowMeta);
+
   return (
     <table className="w-full border-collapse text-left text-xs">
       <thead className="sticky top-0 z-10">
@@ -87,9 +89,7 @@ export function OutputRecordsTable({
         {records.map((record, rowIdx) => {
           const meta = rowMeta[rowIdx];
           const isValid = meta ? meta.is_valid : true;
-          const rowKey = meta
-            ? `${meta.table_id}::${meta.row_number}`
-            : `record-${JSON.stringify(record)}`;
+          const rowKey = rowKeys[rowIdx];
           const errorByPath = new Map<string, TransformError>();
           if (meta) {
             for (const err of meta.errors) {

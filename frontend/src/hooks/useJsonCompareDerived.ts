@@ -13,6 +13,7 @@ import {
   discoverWrapperArrayPaths,
   extractTargetArrays,
   filterComparedRecords,
+  MAX_JSON_DEPTH,
   parseJsonInput,
 } from '../utils/jsonCompare';
 import {
@@ -106,7 +107,17 @@ interface UseJsonCompareDerivedOptions extends CompareContextInputs {
   pageState: number;
 }
 
-const EMPTY_SERIALIZED_PREVIEW: SerializedPreviewResult = { text: '', error: null };
+const EMPTY_SERIALIZED_PREVIEW: SerializedPreviewResult = {
+  text: '',
+  truncated: false,
+  error: null,
+};
+
+const DEPTH_EXCEEDED_PREVIEW: SerializedPreviewResult = {
+  text: '',
+  truncated: false,
+  error: `Sorted JSON preview unavailable: maximum nesting depth of ${MAX_JSON_DEPTH} levels exceeded.`,
+};
 
 export function useJsonCompareDerived({
   baselineText,
@@ -147,32 +158,51 @@ export function useJsonCompareDerived({
     [filteredRecords, pageState],
   );
 
-  const sortedBaselinePreview = useMemo(
-    () =>
-      context.compareResult && resultsView === 'json'
-        ? serializeSortedPayloadPreview(context.compareResult.sortedBaseline)
-        : EMPTY_SERIALIZED_PREVIEW,
-    [context.compareResult, resultsView],
+  const sortedBaselinePreview = useMemo(() => {
+    if (!context.compareResult || resultsView !== 'json') return EMPTY_SERIALIZED_PREVIEW;
+    if (context.compareResult.depthExceeded) return DEPTH_EXCEEDED_PREVIEW;
+    return serializeSortedPayloadPreview(context.compareResult.sortedBaseline);
+  }, [context.compareResult, resultsView]);
+
+  const sortedComparisonPreview = useMemo(() => {
+    if (!context.compareResult || resultsView !== 'json') return EMPTY_SERIALIZED_PREVIEW;
+    if (context.compareResult.depthExceeded) return DEPTH_EXCEEDED_PREVIEW;
+    return serializeSortedPayloadPreview(context.compareResult.sortedComparison);
+  }, [context.compareResult, resultsView]);
+
+  const baselineError = useMemo(
+    () => getPaneError(baselineParsed, baselineActionError),
+    [baselineParsed, baselineActionError],
+  );
+  const comparisonError = useMemo(
+    () => getPaneError(comparisonParsed, comparisonActionError),
+    [comparisonParsed, comparisonActionError],
   );
 
-  const sortedComparisonPreview = useMemo(
-    () =>
-      context.compareResult && resultsView === 'json'
-        ? serializeSortedPayloadPreview(context.compareResult.sortedComparison)
-        : EMPTY_SERIALIZED_PREVIEW,
-    [context.compareResult, resultsView],
+  return useMemo(
+    () => ({
+      baselineParsed,
+      comparisonParsed,
+      baselineError,
+      comparisonError,
+      ...context,
+      pagination,
+      sortedBaselineText: sortedBaselinePreview.text,
+      sortedBaselineTruncated: sortedBaselinePreview.truncated,
+      sortedBaselineError: sortedBaselinePreview.error,
+      sortedComparisonText: sortedComparisonPreview.text,
+      sortedComparisonTruncated: sortedComparisonPreview.truncated,
+      sortedComparisonError: sortedComparisonPreview.error,
+    }),
+    [
+      baselineParsed,
+      comparisonParsed,
+      baselineError,
+      comparisonError,
+      context,
+      pagination,
+      sortedBaselinePreview,
+      sortedComparisonPreview,
+    ],
   );
-
-  return {
-    baselineParsed,
-    comparisonParsed,
-    baselineError: getPaneError(baselineParsed, baselineActionError),
-    comparisonError: getPaneError(comparisonParsed, comparisonActionError),
-    ...context,
-    pagination,
-    sortedBaselineText: sortedBaselinePreview.text,
-    sortedBaselineError: sortedBaselinePreview.error,
-    sortedComparisonText: sortedComparisonPreview.text,
-    sortedComparisonError: sortedComparisonPreview.error,
-  };
 }

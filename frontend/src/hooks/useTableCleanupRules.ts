@@ -6,12 +6,14 @@ import type {
   SelectedSourceTable,
   SheetPreview,
 } from '../types/domain';
+import { isUnsafePathSegment } from '../utils/jsonCompareSort';
 import {
   computePopoverRuleInfo,
   createDefaultIgnoreRules,
   createDefaultMergeRules,
   evaluatePreviewRows,
   ruleEquals,
+  updateMergeOverrides,
 } from '../utils/tableCleanup';
 
 export interface CellPopoverState {
@@ -108,9 +110,10 @@ export function useTableCleanupRules({
 
   const handleRegionOverrideFromPopover = useCallback(
     (regionId: string, action: 'fill' | 'keep_blank' | 'ignore_row') => {
+      if (!regionId || isUnsafePathSegment(regionId)) return;
       handleMergeRulesChange({
         ...currentMergeRules,
-        region_overrides: { ...currentMergeRules.region_overrides, [regionId]: action },
+        region_overrides: updateMergeOverrides(currentMergeRules.region_overrides, regionId, action),
       });
     },
     [currentMergeRules, handleMergeRulesChange],

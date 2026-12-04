@@ -5,6 +5,7 @@ import type {
   ProfileMatchResult,
   SelectedSourceTable,
 } from '../types/domain';
+import { getValueAtPath } from './jsonCompareSort';
 
 export function createDefaultRule(targetPath: string): FieldMappingRule {
   return {
@@ -21,16 +22,7 @@ export function createDefaultRule(targetPath: string): FieldMappingRule {
 }
 
 export function getNestedValue(record: Record<string, unknown> | undefined, path: string): unknown {
-  if (!record) return undefined;
-  const segments = path.split('.');
-  let cursor: unknown = record;
-  for (const seg of segments) {
-    if (cursor === null || cursor === undefined || typeof cursor !== 'object') {
-      return undefined;
-    }
-    cursor = (cursor as Record<string, unknown>)[seg];
-  }
-  return cursor;
+  return getValueAtPath(record, path);
 }
 
 export function formatSampleValue(value: unknown): { text: string; isNull: boolean } {
@@ -41,7 +33,11 @@ export function formatSampleValue(value: unknown): { text: string; isNull: boole
     return { text: value ? 'true' : 'false', isNull: false };
   }
   if (typeof value === 'object') {
-    return { text: JSON.stringify(value), isNull: false };
+    try {
+      return { text: JSON.stringify(value) ?? '[unserializable]', isNull: false };
+    } catch {
+      return { text: '[unserializable]', isNull: false };
+    }
   }
   return { text: String(value), isNull: false };
 }

@@ -1,7 +1,9 @@
-import { FileJson2 } from 'lucide-react';
+import { AlertTriangle, FileJson2 } from 'lucide-react';
 import type { ExportMode } from '../types/domain';
 import { tokenColor } from '../utils/jsonPreview';
 import type { JsonToken } from '../utils/jsonPreview';
+
+const NUMBER_FMT = new Intl.NumberFormat('en-US');
 
 interface JsonPreviewPaneProps {
   page: number;
@@ -10,6 +12,9 @@ interface JsonPreviewPaneProps {
   exportMode: ExportMode;
   invalidRows: number;
   jsonTokens: JsonToken[];
+  previewTruncated?: boolean;
+  previewShownChars?: number;
+  previewTotalChars?: number;
   onPrettyChange: (pretty: boolean) => void;
 }
 
@@ -20,6 +25,9 @@ export function JsonPreviewPane({
   exportMode,
   invalidRows,
   jsonTokens,
+  previewTruncated = false,
+  previewShownChars = 0,
+  previewTotalChars = 0,
   onPrettyChange,
 }: JsonPreviewPaneProps) {
   return (
@@ -84,6 +92,24 @@ export function JsonPreviewPane({
           </button>
         </div>
       </div>
+
+      {previewTruncated && (
+        <div
+          role="status"
+          className="flex items-center gap-2 border-b px-4 py-1.5 text-[11px] font-medium"
+          style={{
+            backgroundColor: 'var(--ms-warning-soft)',
+            borderColor: 'var(--ms-warning)',
+            color: 'var(--ms-warning)',
+          }}
+        >
+          <AlertTriangle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+          <span>
+            Preview truncated to first {NUMBER_FMT.format(previewShownChars)} of{' '}
+            {NUMBER_FMT.format(previewTotalChars)} characters for browser performance. Download .json for the full export.
+          </span>
+        </div>
+      )}
 
       <div
         className="min-h-0 flex-1 overflow-auto p-4"

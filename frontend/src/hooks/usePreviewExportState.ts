@@ -15,10 +15,10 @@ import type {
 } from '../types/domain';
 import { toErrorMessage } from '../utils/jsonCompare';
 import {
+  buildTruncatedJsonPreview,
   filterPreviewRecords,
   formatPreviewJson,
   summarizePreviewMetrics,
-  tokenizeJson,
   toTableTransformInputs,
 } from '../utils/jsonPreview';
 import {
@@ -137,7 +137,10 @@ export function usePreviewExportState({
     () => formatPreviewJson(previewJsonRecords, pretty),
     [previewJsonRecords, pretty],
   );
-  const jsonTokens = useMemo(() => tokenizeJson(jsonPreviewText), [jsonPreviewText]);
+  const jsonPreview = useMemo(
+    () => buildTruncatedJsonPreview(jsonPreviewText),
+    [jsonPreviewText],
+  );
 
   const metrics = useMemo(
     () => summarizePreviewMetrics(preview, page, onlyErrors, DEFAULT_PAGE_SIZE),
@@ -190,7 +193,10 @@ export function usePreviewExportState({
     loadError,
     ...exportsState,
     previewJsonRecords,
-    jsonTokens,
+    jsonTokens: jsonPreview.tokens,
+    jsonPreviewTruncated: jsonPreview.truncated,
+    jsonPreviewShownChars: jsonPreview.shownChars,
+    jsonPreviewTotalChars: jsonPreview.totalChars,
     ...metrics,
     handleViewModeChange,
     handleRestoreManualRow,

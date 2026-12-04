@@ -7,6 +7,7 @@ import type {
   FieldType,
   TargetField,
 } from '../types/domain';
+import { getNestedValue } from '../utils/mappingHelpers';
 
 interface JsonTreeMapperProps {
   fields: TargetField[];
@@ -105,30 +106,18 @@ function flattenTreeToLines(nodes: TreeNode[]): TreeLine[] {
   return lines;
 }
 
-function getNestedValue(record: Record<string, unknown> | undefined, path: string): unknown {
-  if (!record) return undefined;
-  const segments = path.split('.');
-  let cursor: unknown = record;
-  for (const seg of segments) {
-    if (cursor === null || cursor === undefined || typeof cursor !== 'object') {
-      return undefined;
-    }
-    cursor = (cursor as Record<string, unknown>)[seg];
-  }
-  return cursor;
-}
-
 function formatJsonSample(value: unknown): { text: string; isNull: boolean } {
   if (value === null || value === undefined) {
     return { text: 'null', isNull: true };
   }
-  if (typeof value === 'string') {
-    return { text: JSON.stringify(value), isNull: false };
-  }
   if (typeof value === 'boolean' || typeof value === 'number') {
     return { text: String(value), isNull: false };
   }
-  return { text: JSON.stringify(value), isNull: false };
+  try {
+    return { text: JSON.stringify(value) ?? '[unserializable]', isNull: false };
+  } catch {
+    return { text: '[unserializable]', isNull: false };
+  }
 }
 
 function typeBadgeStyles(type: FieldType): { bg: string; fg: string } {

@@ -110,6 +110,8 @@ export function JsonCompareStep({ controls, editors, results }: JsonCompareStepP
               <JsonSortedSideBySideView
                 baselineText={results.sortedBaselineText}
                 comparisonText={results.sortedComparisonText}
+                baselineTruncated={results.sortedBaselineTruncated}
+                comparisonTruncated={results.sortedComparisonTruncated}
                 baselineError={results.sortedBaselineError}
                 comparisonError={results.sortedComparisonError}
                 baselineFilename={editors.baseline.filename}

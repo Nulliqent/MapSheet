@@ -10,6 +10,7 @@ interface SortedJsonPaneProps {
   badge: 'A' | 'B';
   filename: string | null;
   jsonText: string;
+  truncated?: boolean;
   error?: string | null;
 }
 
@@ -21,11 +22,12 @@ function SortedJsonPane({
   badge,
   filename,
   jsonText,
+  truncated = false,
   error = null,
 }: SortedJsonPaneProps) {
   const preview = useMemo(
-    () => (error ? null : buildTruncatedJsonPreview(jsonText)),
-    [error, jsonText],
+    () => (error ? null : buildTruncatedJsonPreview(jsonText, undefined, undefined, truncated)),
+    [error, jsonText, truncated],
   );
 
   return (
@@ -73,7 +75,11 @@ function SortedJsonPane({
           )}
         </div>
         <span className="ms-mono text-[11px]" style={{ color: 'var(--ms-fg-muted)' }}>
-          {preview ? `${NUMBER_FMT.format(preview.totalChars)} chars` : 'Preview unavailable'}
+          {preview
+            ? preview.totalCharsExact
+              ? `${NUMBER_FMT.format(preview.totalChars)} chars`
+              : `${NUMBER_FMT.format(preview.shownChars)}+ chars`
+            : 'Preview unavailable'}
         </span>
       </div>
 
@@ -104,8 +110,9 @@ function SortedJsonPane({
         >
           <AlertTriangle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
           <span>
-            Preview truncated to first {NUMBER_FMT.format(preview.shownChars)} of{' '}
-            {NUMBER_FMT.format(preview.totalChars)} characters for browser performance. Download the sorted JSON file for the full payload.
+            Preview truncated to first {NUMBER_FMT.format(preview.shownChars)}
+            {preview.totalCharsExact ? ` of ${NUMBER_FMT.format(preview.totalChars)}` : ''}{' '}
+            characters for browser performance. Download the sorted JSON file for the full payload.
           </span>
         </div>
       )}
@@ -132,6 +139,8 @@ function SortedJsonPane({
 interface JsonSortedSideBySideViewProps {
   baselineText: string;
   comparisonText: string;
+  baselineTruncated?: boolean;
+  comparisonTruncated?: boolean;
   baselineError?: string | null;
   comparisonError?: string | null;
   baselineFilename: string | null;
@@ -141,6 +150,8 @@ interface JsonSortedSideBySideViewProps {
 export function JsonSortedSideBySideView({
   baselineText,
   comparisonText,
+  baselineTruncated = false,
+  comparisonTruncated = false,
   baselineError = null,
   comparisonError = null,
   baselineFilename,
@@ -154,6 +165,7 @@ export function JsonSortedSideBySideView({
         badge="A"
         filename={baselineFilename}
         jsonText={baselineText}
+        truncated={baselineTruncated}
         error={baselineError}
       />
       <SortedJsonPane
@@ -162,6 +174,7 @@ export function JsonSortedSideBySideView({
         badge="B"
         filename={comparisonFilename}
         jsonText={comparisonText}
+        truncated={comparisonTruncated}
         error={comparisonError}
       />
     </div>

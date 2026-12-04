@@ -123,6 +123,8 @@ export interface JsonCompareResultsSlice {
   resultsView: CompareResultsViewMode;
   sortedBaselineText: string;
   sortedComparisonText: string;
+  sortedBaselineTruncated: boolean;
+  sortedComparisonTruncated: boolean;
   sortedBaselineError: string | null;
   sortedComparisonError: string | null;
   pagedRecords: ComparedRecord[];

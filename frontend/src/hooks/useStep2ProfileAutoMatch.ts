@@ -6,7 +6,7 @@ import type {
   ProfileMatchResult,
   SelectedSourceTable,
 } from '../types/domain';
-import { createDefaultIgnoreRules, ruleEquals } from '../utils/tableCleanup';
+import { createDefaultIgnoreRules, ruleEquals, sanitizeMergeOverrides } from '../utils/tableCleanup';
 
 export interface ProfileRulesNotice {
   profileName: string;
@@ -110,8 +110,8 @@ export function useStep2ProfileAutoMatch({
         suggested.default_vertical === 'unconfirmed' ? 'fill' : suggested.default_vertical,
       default_horizontal:
         suggested.default_horizontal === 'unconfirmed' ? 'ignore_row' : suggested.default_horizontal,
-      column_overrides: { ...(suggested.column_overrides ?? {}) },
-      region_overrides: { ...(suggested.region_overrides ?? {}) },
+      column_overrides: sanitizeMergeOverrides(suggested.column_overrides),
+      region_overrides: sanitizeMergeOverrides(suggested.region_overrides),
     });
   }, [matchedProfile, onMergeRulesChange]);
 
