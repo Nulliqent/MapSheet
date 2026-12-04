@@ -47,7 +47,7 @@ export function FieldMappingTable({
           >
             <th className="px-3 py-2 w-56">Target Schema Field</th>
             <th className="px-3 py-2">Inline Transform Pipeline</th>
-            <th className="px-3 py-2 w-64">Live Sample Preview (Row 1)</th>
+            <th className="px-3 py-2 w-56">Live Sample Preview (Row 1)</th>
           </tr>
         </thead>
         <tbody>

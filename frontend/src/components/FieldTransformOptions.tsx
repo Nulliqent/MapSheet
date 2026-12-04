@@ -67,7 +67,7 @@ export function FieldTransformOptions({
             }))
           }
           placeholder="YYYY-MM-DD"
-          className="ms-mono h-7 w-28 rounded border px-2 text-xs"
+          className="ms-mono h-7 w-24 rounded border px-2 text-xs"
           style={{
             backgroundColor: 'var(--ms-ground)',
             borderColor: 'var(--ms-border-strong)',
@@ -88,7 +88,7 @@ export function FieldTransformOptions({
           }))
         }
         placeholder="Default"
-        className="ms-mono h-7 w-28 rounded border px-2 text-xs"
+        className="ms-mono h-7 w-24 rounded border px-2 text-xs"
         style={{
           backgroundColor: 'var(--ms-ground)',
           borderColor: 'var(--ms-border-strong)',
