@@ -524,23 +524,35 @@ export function removeColumnRuleFromTables(
   });
 }
 
-export function toggleManualRowInRules(rules: RowIgnoreRules, rowNumber: number): RowIgnoreRules {
-  const exists = rules.manual_rows.includes(rowNumber);
+export function toggleManualRowInRules(
+  rules: RowIgnoreRules | undefined,
+  rowNumber: number,
+): RowIgnoreRules {
+  const base = rules ?? createDefaultIgnoreRules();
+  const exists = base.manual_rows.includes(rowNumber);
   const nextManual = exists
-    ? rules.manual_rows.filter((r) => r !== rowNumber)
-    : [...rules.manual_rows, rowNumber].sort((a, b) => a - b);
-  return { ...rules, manual_rows: nextManual };
+    ? base.manual_rows.filter((r) => r !== rowNumber)
+    : [...base.manual_rows, rowNumber].sort((a, b) => a - b);
+  return { ...base, manual_rows: nextManual };
 }
 
 export function toggleColumnRuleInRules(
-  rules: RowIgnoreRules,
+  rules: RowIgnoreRules | undefined,
   rule: ColumnGarbageRule,
 ): RowIgnoreRules {
-  const exists = rules.column_rules.some((r) => ruleEquals(r, rule));
+  const base = rules ?? createDefaultIgnoreRules();
+  const exists = base.column_rules.some((r) => ruleEquals(r, rule));
   const nextColumnRules = exists
-    ? rules.column_rules.filter((r) => !ruleEquals(r, rule))
-    : [...rules.column_rules, rule];
-  return { ...rules, column_rules: nextColumnRules };
+    ? base.column_rules.filter((r) => !ruleEquals(r, rule))
+    : [...base.column_rules, rule];
+  return { ...base, column_rules: nextColumnRules };
+}
+
+export function setManualRangesInRules(
+  rules: RowIgnoreRules | undefined,
+  manualRanges: string,
+): RowIgnoreRules {
+  return { ...(rules ?? createDefaultIgnoreRules()), manual_ranges: manualRanges };
 }
 
 export function computeClampedPopoverPosition(
@@ -551,3 +563,34 @@ export function computeClampedPopoverPosition(
   const top = Math.min(rect.bottom + 6, Math.max(12, viewport.height - 230));
   return { top, left };
 }
+
+export interface CellPopoverState {
+  rowNumber: number;
+  colIdx: number;
+  columnHeader: string;
+  rawValue: unknown;
+  region: MergedRegion | null;
+  top: number;
+  left: number;
+}
+
+export function buildCellPopoverState(
+  rect: { left: number; bottom: number },
+  viewport: { width: number; height: number },
+  rowNumber: number,
+  colIdx: number,
+  headers: string[],
+  rawValue: unknown,
+  region: MergedRegion | null,
+): CellPopoverState {
+  const position = computeClampedPopoverPosition(rect, viewport);
+  return {
+    rowNumber,
+    colIdx,
+    columnHeader: headers[colIdx] ?? `Column ${colIdx + 1}`,
+    rawValue,
+    region,
+    ...position,
+  };
+}
+

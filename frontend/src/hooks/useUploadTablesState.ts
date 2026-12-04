@@ -1,27 +1,23 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { apiClient } from '../api/client';
 import type { SelectedSourceTable, UploadedSourceFile } from '../types/domain';
-import { createDefaultIgnoreRules, createDefaultMergeRules } from '../utils/tableCleanup';
+import { toErrorMessage } from '../utils/jsonCompare';
 import {
-  getInitialFocus,
+  createInitialTableEntry,
   makeTableId,
-  PREVIEW_PAGE_SIZE,
-  useSheetPreview,
-} from './useSheetPreview';
-import type { FocusedSheet } from './useSheetPreview';
+  MAX_XLSX_UPLOAD_BYTES,
+  partitionXlsxUploads,
+  resolvePostUploadSelection,
+} from '../utils/uploadTables';
+import type { FocusedSheet } from '../utils/uploadTables';
+import { getInitialFocus, PREVIEW_PAGE_SIZE, useSheetPreview } from './useSheetPreview';
 import { useStep2ProfileAutoMatch } from './useStep2ProfileAutoMatch';
 import type { ProfileRulesNotice } from './useStep2ProfileAutoMatch';
 import { useTableCleanupRules } from './useTableCleanupRules';
 import type { CellPopoverState } from './useTableCleanupRules';
 
-export { makeTableId, PREVIEW_PAGE_SIZE };
+export { makeTableId, MAX_XLSX_UPLOAD_BYTES, PREVIEW_PAGE_SIZE };
 export type { CellPopoverState, FocusedSheet, ProfileRulesNotice };
-
-export const MAX_XLSX_UPLOAD_BYTES = 25 * 1024 * 1024;
-
-function isXlsx(file: File): boolean {
-  return file.name.toLowerCase().endsWith('.xlsx');
-}
 
 interface UseUploadTablesStateOptions {
   selectedSchemaId?: string | null;
@@ -77,8 +73,7 @@ export function useUploadTablesState({
       if (!focusedTableId) return;
       const current = selectedTablesRef.current;
       if (!current.some((t) => t.id === focusedTableId)) return;
-      const next = current.map((t) => (t.id === focusedTableId ? updater(t) : t));
-      commitSelectedTables(next);
+      commitSelectedTables(current.map((t) => (t.id === focusedTableId ? updater(t) : t)));
     },
     [commitSelectedTables, focusedTableId],
   );
@@ -102,6 +97,21 @@ export function useUploadTablesState({
     onMergeRulesChange: cleanup.handleMergeRulesChange,
   });
 
+  const applyUploadedBatch = useCallback(
+    (uploaded: UploadedSourceFile[]) => {
+      onUploadedFilesChange([...uploadedFiles, ...uploaded]);
+      const { initialTable, nextFocus } = resolvePostUploadSelection(
+        uploaded,
+        selectedTables.length > 0,
+        Boolean(sheetPreview.focused),
+      );
+      if (initialTable) commitSelectedTables([initialTable]);
+      if (nextFocus) sheetPreview.setFocused(nextFocus);
+      setNotice(`Uploaded ${uploaded.length} Source File${uploaded.length === 1 ? '' : 's'}.`);
+    },
+    [commitSelectedTables, onUploadedFilesChange, selectedTables.length, sheetPreview, uploadedFiles],
+  );
+
   const handleFiles = useCallback(
     async (fileList: FileList | File[]) => {
       const incoming = Array.from(fileList);
@@ -109,16 +119,8 @@ export function useUploadTablesState({
       setError(null);
       setNotice(null);
 
-      const invalid = incoming.filter((f) => !isXlsx(f));
-      const oversized = incoming.filter((f) => isXlsx(f) && f.size > MAX_XLSX_UPLOAD_BYTES);
-      const valid = incoming.filter((f) => isXlsx(f) && f.size <= MAX_XLSX_UPLOAD_BYTES);
-      if (invalid.length > 0) {
-        const names = invalid.map((f) => `"${f.name}"`).join(', ');
-        setError(`Only .xlsx Source Files are supported. Rejected: ${names}.`);
-      } else if (oversized.length > 0) {
-        const names = oversized.map((f) => `"${f.name}"`).join(', ');
-        setError(`Source Files must be 25 MiB or smaller. Rejected: ${names}.`);
-      }
+      const { valid, errorMessage } = partitionXlsxUploads(incoming, MAX_XLSX_UPLOAD_BYTES);
+      if (errorMessage) setError(errorMessage);
       if (valid.length === 0) return;
 
       setUploading(true);
@@ -127,44 +129,14 @@ export function useUploadTablesState({
         for (const file of valid) {
           uploaded.push(await apiClient.uploadSourceFile(file));
         }
-        onUploadedFilesChange([...uploadedFiles, ...uploaded]);
-
-        const firstFile = uploaded[0];
-        const firstSheet = firstFile?.sheets[0];
-        if (selectedTables.length === 0 && firstFile && firstSheet) {
-          const table: SelectedSourceTable = {
-            id: makeTableId(firstFile.upload_id, firstSheet.name),
-            upload_id: firstFile.upload_id,
-            filename: firstFile.filename,
-            sheet: firstSheet.name,
-            header_row: 1,
-            headers: [],
-            total_rows: firstSheet.row_count,
-            merged_regions: [],
-            merge_rules: createDefaultMergeRules(),
-            ignore_rules: createDefaultIgnoreRules(),
-          };
-          commitSelectedTables([table]);
-          sheetPreview.setFocused({
-            upload_id: firstFile.upload_id,
-            filename: firstFile.filename,
-            sheet: firstSheet.name,
-          });
-        } else if (!sheetPreview.focused && firstFile && firstSheet) {
-          sheetPreview.setFocused({
-            upload_id: firstFile.upload_id,
-            filename: firstFile.filename,
-            sheet: firstSheet.name,
-          });
-        }
-        setNotice(`Uploaded ${uploaded.length} Source File${uploaded.length === 1 ? '' : 's'}.`);
+        applyUploadedBatch(uploaded);
       } catch (err) {
-        setError(err instanceof Error ? err.message : 'Failed to upload Source File.');
+        setError(toErrorMessage(err, 'Failed to upload Source File.'));
       } finally {
         setUploading(false);
       }
     },
-    [commitSelectedTables, onUploadedFilesChange, selectedTables.length, sheetPreview, uploadedFiles],
+    [applyUploadedBatch],
   );
 
   const handleToggleSheet = useCallback(
@@ -177,19 +149,13 @@ export function useUploadTablesState({
       const isFocused =
         sheetPreview.focused?.upload_id === file.upload_id &&
         sheetPreview.focused?.sheet === sheetName;
-      const newEntry: SelectedSourceTable = {
-        id,
-        upload_id: file.upload_id,
-        filename: file.filename,
-        sheet: sheetName,
-        header_row: isFocused && sheetPreview.preview ? sheetPreview.preview.header_row : 1,
-        headers: isFocused && sheetPreview.preview ? sheetPreview.preview.headers : [],
-        total_rows: isFocused && sheetPreview.preview ? sheetPreview.preview.total_rows : rowCount,
-        merged_regions:
-          isFocused && sheetPreview.preview ? sheetPreview.preview.merged_regions ?? [] : [],
-        merge_rules: createDefaultMergeRules(),
-        ignore_rules: createDefaultIgnoreRules(),
-      };
+      const newEntry = createInitialTableEntry(
+        file,
+        sheetName,
+        rowCount,
+        sheetPreview.preview,
+        isFocused,
+      );
       commitSelectedTables([...selectedTables, newEntry]);
       sheetPreview.setFocused({
         upload_id: file.upload_id,
@@ -229,25 +195,42 @@ export function useUploadTablesState({
         }
         setNotice(`Removed "${file.filename}".`);
       } catch (err) {
-        setError(err instanceof Error ? err.message : 'Failed to remove Source File.');
+        setError(toErrorMessage(err, 'Failed to remove Source File.'));
       }
     },
     [commitSelectedTables, onUploadedFilesChange, selectedTables, sheetPreview, uploadedFiles],
   );
 
-  return {
-    uploading,
-    dragging,
-    setDragging,
-    error,
-    notice,
-    focusedTable,
-    sheetPreview,
-    cleanup,
-    profileMatch,
-    handleFiles,
-    handleToggleSheet,
-    handleFocusSheet,
-    handleRemoveFile,
-  };
+  return useMemo(
+    () => ({
+      uploading,
+      dragging,
+      setDragging,
+      error,
+      notice,
+      focusedTable,
+      sheetPreview,
+      cleanup,
+      profileMatch,
+      handleFiles,
+      handleToggleSheet,
+      handleFocusSheet,
+      handleRemoveFile,
+    }),
+    [
+      uploading,
+      dragging,
+      setDragging,
+      error,
+      notice,
+      focusedTable,
+      sheetPreview,
+      cleanup,
+      profileMatch,
+      handleFiles,
+      handleToggleSheet,
+      handleFocusSheet,
+      handleRemoveFile,
+    ],
+  );
 }

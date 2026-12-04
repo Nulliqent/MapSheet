@@ -68,6 +68,69 @@ function parseJsonText(text: string): unknown {
   }
 }
 
+export interface EditorField extends TargetField {
+  rowId: string;
+}
+
+let editorRowCounter = 0;
+
+export function nextEditorRowId(): string {
+  editorRowCounter += 1;
+  return `row-${editorRowCounter}`;
+}
+
+export function toEditorField(field: TargetField): EditorField {
+  return { ...field, rowId: nextEditorRowId() };
+}
+
+export function createEmptyEditorField(): EditorField {
+  return toEditorField({ path: '', type: 'string', required: false, default: null });
+}
+
+export function toEditorFields(fields: TargetField[]): EditorField[] {
+  return fields.length > 0 ? fields.map(toEditorField) : [createEmptyEditorField()];
+}
+
+/** Strips the UI-only rowId so it never reaches TargetSchemaWrite. */
+export function stripRowIds(fields: EditorField[]): TargetField[] {
+  return fields.map(({ path, type, required, default: defaultValue }) => ({
+    path: path.trim(),
+    type,
+    required,
+    default: defaultValue,
+  }));
+}
+
+export function applyFieldPatch<T extends TargetField>(item: T, patch: Partial<TargetField>): T {
+  const next: T = { ...item, ...patch };
+  if (patch.type && patch.type !== item.type && item.default !== null) {
+    next.default = parseDefaultValue(String(item.default), patch.type);
+  }
+  return next;
+}
+
+export function buildSchemaExportPayload(
+  name: string,
+  fields: EditorField[],
+): { payload: { name: string; fields: TargetField[] }; filename: string } {
+  const exportName = name.trim() || 'target-schema';
+  const payload = {
+    name: exportName,
+    fields: stripRowIds(fields).filter((f) => f.path.length > 0),
+  };
+  const slug = exportName.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+  return { payload, filename: `${slug}.schema.json` };
+}
+
+export function readFileText(file: File): Promise<string> {
+  return new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result ?? ''));
+    reader.onerror = () => reject(reader.error ?? new Error('Read failed'));
+    reader.readAsText(file);
+  });
+}
+
 export function parseImportedSchemaJson(
   text: string,
   filename: string,
@@ -88,3 +151,4 @@ export function parseImportedSchemaJson(
     fields: parsed.fields.map(parseImportedSchemaField),
   };
 }
+

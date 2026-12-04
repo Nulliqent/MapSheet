@@ -7,18 +7,13 @@ import type {
   UploadedSourceFile,
 } from '../types/domain';
 import { createDefaultIgnoreRules, createDefaultMergeRules } from '../utils/tableCleanup';
+import { makeTableId } from '../utils/uploadTables';
+import type { FocusedSheet } from '../utils/uploadTables';
 
-export interface FocusedSheet {
-  upload_id: string;
-  filename: string;
-  sheet: string;
-}
+export type { FocusedSheet };
+export { makeTableId };
 
 export const PREVIEW_PAGE_SIZE = 50;
-
-export function makeTableId(uploadId: string, sheet: string): string {
-  return `${uploadId}::${sheet}`;
-}
 
 export function getInitialFocus(
   selectedTables: SelectedSourceTable[],
@@ -174,25 +169,49 @@ export function useSheetPreview({
   const pageStartRow = totalSheetRows === 0 ? 0 : (page - 1) * PREVIEW_PAGE_SIZE + 1;
   const pageEndRow = Math.min(totalSheetRows, page * PREVIEW_PAGE_SIZE);
 
-  return {
-    focused,
-    setFocused,
-    preview,
-    setPreview,
-    headerRowInput,
-    setHeaderRowInput,
-    page,
-    activeTab,
-    setActiveTab,
-    loadingPreview,
-    maxColumns,
-    mergedRegions,
-    totalSheetRows,
-    totalPages,
-    pageStartRow,
-    pageEndRow,
-    resetLoadedSheetKey,
-    handleHeaderRowChange,
-    handlePageChange,
-  };
+  return useMemo(
+    () => ({
+      focused,
+      setFocused,
+      preview,
+      setPreview,
+      headerRowInput,
+      setHeaderRowInput,
+      page,
+      activeTab,
+      setActiveTab,
+      loadingPreview,
+      maxColumns,
+      mergedRegions,
+      totalSheetRows,
+      totalPages,
+      pageStartRow,
+      pageEndRow,
+      resetLoadedSheetKey,
+      handleHeaderRowChange,
+      handlePageChange,
+    }),
+    [
+      focused,
+      setFocused,
+      preview,
+      setPreview,
+      headerRowInput,
+      setHeaderRowInput,
+      page,
+      activeTab,
+      setActiveTab,
+      loadingPreview,
+      maxColumns,
+      mergedRegions,
+      totalSheetRows,
+      totalPages,
+      pageStartRow,
+      pageEndRow,
+      resetLoadedSheetKey,
+      handleHeaderRowChange,
+      handlePageChange,
+    ],
+  );
 }
+

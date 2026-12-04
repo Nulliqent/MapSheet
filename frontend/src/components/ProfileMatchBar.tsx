@@ -42,7 +42,7 @@ export function ProfileMatchBar({
   const [profileName, setProfileName] = useState(appliedProfileName);
   const clearProfileName = useCallback(() => setProfileName(''), []);
   const actions = useProfileMatchActions({
-    schema,
+    schemaId: schema.id,
     activeTable,
     currentRules,
     appliedProfile,

@@ -4,7 +4,6 @@ import type {
   FieldMappingRule,
   MappingProfile,
   SelectedSourceTable,
-  TargetSchema,
 } from '../types/domain';
 import { validateJsonFile } from '../utils/jsonCompare';
 import {
@@ -14,7 +13,7 @@ import {
 } from '../utils/profileIo';
 
 interface UseProfileMatchActionsArgs {
-  schema: TargetSchema;
+  schemaId: string;
   activeTable: SelectedSourceTable;
   currentRules: FieldMappingRule[];
   appliedProfile: MappingProfile | null;
@@ -30,7 +29,7 @@ function errorMessage(err: unknown, fallback: string): string {
 }
 
 export function useProfileMatchActions({
-  schema,
+  schemaId,
   activeTable,
   currentRules,
   appliedProfile,
@@ -72,23 +71,23 @@ export function useProfileMatchActions({
       return;
     }
     await runSaving(async () => {
-      const payload = buildProfilePayload(trimmed, schema.id, activeTable, currentRules);
+      const payload = buildProfilePayload(trimmed, schemaId, activeTable, currentRules);
       const created = await apiClient.createProfile(payload);
       onProfileSaved(created);
       setNotice(`Saved "${created.name}".`);
     }, 'Failed to save Mapping Profile.');
-  }, [profileName, clearMessages, runSaving, schema.id, activeTable, currentRules, onProfileSaved]);
+  }, [profileName, clearMessages, runSaving, schemaId, activeTable, currentRules, onProfileSaved]);
 
   const update = useCallback(async () => {
     if (!appliedProfile) return;
     const trimmed = profileName.trim() || appliedProfile.name;
     await runSaving(async () => {
-      const payload = buildProfilePayload(trimmed, schema.id, activeTable, currentRules);
+      const payload = buildProfilePayload(trimmed, schemaId, activeTable, currentRules);
       const updated = await apiClient.updateProfile(appliedProfile.id, payload);
       onProfileSaved(updated);
       setNotice(`Updated "${updated.name}".`);
     }, 'Failed to update Mapping Profile.');
-  }, [appliedProfile, profileName, runSaving, schema.id, activeTable, currentRules, onProfileSaved]);
+  }, [appliedProfile, profileName, runSaving, schemaId, activeTable, currentRules, onProfileSaved]);
 
   const remove = useCallback(async () => {
     if (!appliedProfile) return;
@@ -103,9 +102,9 @@ export function useProfileMatchActions({
   const exportJson = useCallback(() => {
     setError(null);
     const exportName = profileName.trim() || appliedProfile?.name || `${activeTable.sheet}-profile`;
-    downloadProfileJson(buildProfilePayload(exportName, schema.id, activeTable, currentRules));
+    downloadProfileJson(buildProfilePayload(exportName, schemaId, activeTable, currentRules));
     setNotice(`Exported "${exportName}" as JSON.`);
-  }, [profileName, appliedProfile, activeTable, schema.id, currentRules]);
+  }, [profileName, appliedProfile, activeTable, schemaId, currentRules]);
 
   const importFile = useCallback(
     async (file: File) => {
@@ -117,13 +116,13 @@ export function useProfileMatchActions({
       }
       await runSaving(async () => {
         const text = await file.text();
-        const payload = parseImportedProfileJson(text, file.name, schema.id);
+        const payload = parseImportedProfileJson(text, file.name, schemaId);
         const created = await apiClient.createProfile(payload);
         onProfileImported(created);
         setNotice(`Imported and applied "${created.name}".`);
       }, 'Failed to import Mapping Profile JSON.');
     },
-    [clearMessages, runSaving, schema.id, onProfileImported],
+    [clearMessages, runSaving, schemaId, onProfileImported],
   );
 
   return useMemo(

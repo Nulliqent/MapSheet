@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { FieldMappingRule, TargetField } from '../types/domain';
+import type { ColumnGarbageRule, FieldMappingRule, TargetField } from '../types/domain';
 import {
   appendSlotColumn,
   createDefaultRule,
@@ -104,7 +104,7 @@ describe('tableCleanup helpers', () => {
     const added = toggleManualRowInRules(toggleManualRowInRules(rules, 5), 2);
     expect(added.manual_rows).toEqual([2, 5]);
     expect(toggleManualRowInRules(added, 2).manual_rows).toEqual([5]);
-    const colRule = { column: 'A', value: 'x', match: 'equals' } as never;
+    const colRule: ColumnGarbageRule = { column: 'A', value: 'x', match_empty: false };
     const withRule = toggleColumnRuleInRules(rules, colRule);
     expect(withRule.column_rules).toHaveLength(1);
     expect(toggleColumnRuleInRules(withRule, colRule).column_rules).toHaveLength(0);
