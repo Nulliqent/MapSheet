@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 import os
 from pathlib import Path
 from typing import Any
@@ -12,6 +13,9 @@ from backend.app.api.profiles import router as profiles_router
 from backend.app.api.schemas import router as schemas_router
 from backend.app.api.transform import router as transform_router
 from backend.app.api.uploads import router as uploads_router
+from backend.app.security.csp import ContentSecurityPolicyMiddleware
+from backend.app.security.egress_guard import EGRESS_GUARD
+from backend.app.security.egress_policy import EgressPolicy, parse_egress_policy
 from backend.app.storage.db import SchemaRepository
 from backend.app.storage.profiles import ProfileRepository
 from backend.app.storage.uploads import UploadStore
@@ -119,12 +123,32 @@ def _mount_static_spa(application: FastAPI, resolved_static: str) -> None:
         return FileResponse(str(candidate or index_file))
 
 
+def _ensure_wrangler_log_handler() -> None:
+    """Make `wrangler.*` INFO logs visible under uvicorn, which only configures its own loggers."""
+    wrangler_logger = logging.getLogger("wrangler")
+    if wrangler_logger.handlers:
+        return
+    handler = logging.StreamHandler()
+    handler.setFormatter(logging.Formatter("%(levelname)s:     %(name)s - %(message)s"))
+    wrangler_logger.addHandler(handler)
+    wrangler_logger.setLevel(logging.INFO)
+
+
+def _install_egress_guard(policy: EgressPolicy | None) -> None:
+    resolved = policy if policy is not None else parse_egress_policy(os.environ)
+    EGRESS_GUARD.apply(resolved)
+    logging.getLogger("wrangler.egress").info(resolved.describe())
+
+
 def create_app(
     db_path: str | None = None,
     static_dir: str | None = None,
     upload_dir: str | None = None,
     upload_ttl_seconds: int = 86400,
+    egress_policy: EgressPolicy | None = None,
 ) -> FastAPI:
+    _ensure_wrangler_log_handler()
+    _install_egress_guard(egress_policy)
     resolved_db = db_path or os.getenv("WRANGLER_DB_PATH", "/tmp/wrangler-dev.db")
     resolved_static = static_dir if static_dir is not None else os.getenv("WRANGLER_STATIC_DIR", "")
     resolved_upload_dir = upload_dir or os.getenv("WRANGLER_UPLOAD_DIR", "/tmp/wrangler")
@@ -135,6 +159,7 @@ def create_app(
     application.state.upload_store = UploadStore(resolved_upload_dir, ttl_seconds=upload_ttl_seconds)
 
     application.add_middleware(_RequestSizeLimitMiddleware, max_bytes=MAX_REQUEST_BODY_BYTES)
+    application.add_middleware(ContentSecurityPolicyMiddleware)
 
     @application.exception_handler(RecursionError)
     def handle_recursion_error(_request: Request, _exc: RecursionError) -> JSONResponse:

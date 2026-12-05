@@ -4,14 +4,16 @@ Living architecture reference for **Wrangler**. Uses canonical terms from [GLOSS
 
 ## System Topology
 
-Single Docker container in production: FastAPI serves both `/api/*` and the built Vite static bundle on one port. In local dev, Vite proxies `/api/*` to FastAPI.
+Single Docker container in production: FastAPI serves both `/api/*` and the built Vite static bundle on one port, published only on host loopback (`127.0.0.1:8000`) by default. An in-process Egress Guard ([ADR-0005](./adr/0005-in-process-egress-guard.md)) blocks all outbound connections except container loopback and explicitly allowlisted hosts. In local dev, Vite proxies `/api/*` to FastAPI.
 
 ```mermaid
 flowchart LR
-    Browser["Browser (React + Vite + Tailwind)<br/>Excel → JSON | JSON Compare (ADR-0004)"]
+    Browser["Browser on host machine (React + Vite + Tailwind)<br/>Excel → JSON | JSON Compare (ADR-0004)"]
+    Internet(["Internet / LAN / host services"])
 
-    subgraph Container["Docker Container (FastAPI :8000)"]
-        Static["Static Frontend Bundle"]
+    subgraph Container["Docker Container (FastAPI :8000, published on 127.0.0.1)"]
+        Static["Static Frontend Bundle + bundled fonts (CSP 'self')"]
+        Guard["Egress Guard (loopback + allowlist only, ADR-0005)"]
         API["FastAPI Router (/api/*)"]
         Excel["Excel Engine (openpyxl + pandas)"]
         Mapper["Mapping & Validation Engine"]
@@ -35,6 +37,7 @@ flowchart LR
     Matcher --> Repo
     Repo --> Volume
     TempStore --> TmpDir
+    Guard -. "blocked unless WRANGLER_EGRESS_ALLOWLIST" .-x Internet
 ```
 
 ## Mapping & Export Pipeline
@@ -64,6 +67,7 @@ flowchart TD
 | **API** (`backend/app/api/`) | HTTP endpoints, request/response schemas, static asset serving (`backend/app/main.py`) | Routing, input validation, error formatting | Excel parsing logic, SQL queries, JSON Compare execution |
 | **Excel Engine** (`backend/app/excel/`) | Read `.xlsx` workbooks, list sheets, extract raw rows, merged-cell metadata & header-aligned tables | `openpyxl`/`pandas` integration, merged-region detection, **Merge Fill Rules**, **Row Ignore Rules** & blank-row filtering | Target schema validation, storage |
 | **Mapping Engine** (`backend/app/mapping/`) | Execute **Field Mappings**, run transforms, validate rows, score **Mapping Profiles** | Concat, trim, upper/lowercase, type/date coercion, defaults, overlap scoring | HTTP transport, file I/O |
+| **Security** (`backend/app/security/`) | Runtime network & browser hardening ([ADR-0005](./adr/0005-in-process-egress-guard.md)) | Egress Guard socket hooks, egress policy parsing from env, fixed Content-Security-Policy middleware | Business logic, inbound port binding (owned by `docker-compose.yml`) |
 | **Storage** (`backend/app/storage/`) | Persist **Target Schemas** & **Mapping Profiles**; manage ephemeral **Source Files** | SQLite schema/auto-init, JSON import/export serialization, 24h TTL cleanup | Business transforms |
 
 ### Frontend Tool Boundaries & Step 4 Handoff
@@ -91,12 +95,24 @@ flowchart TD
 4. **Git-clean persistence**: SQLite lives in a named Docker volume (`/data/wrangler.db`), auto-initialized on startup; `*.db` is excluded from Git.
 5. **No auth, single container**: Production runs as one container on one port with no login or external database service.
 6. **Client-side ephemeral JSON Compare**: **JSON Compare** executes 100% in browser memory ([ADR-0004](./adr/0004-client-side-json-compare.md)); **Baseline JSON** and **Comparison JSON** payloads and diff results are never sent to backend endpoints or persisted in SQLite, `localStorage`, or `sessionStorage`.
+7. **No internet egress by default** ([ADR-0005](./adr/0005-in-process-egress-guard.md)): The running backend may only open connections to container loopback unless `WRANGLER_EGRESS_GUARD=off` or the destination is listed in `WRANGLER_EGRESS_ALLOWLIST`; the container port is published on `127.0.0.1` unless `WRANGLER_BIND_ADDR` says otherwise; the served page loads no external resources (bundled fonts, fixed `'self'` CSP).
+
+## Runtime Configuration
+
+| Variable | Container default | Purpose |
+| :--- | :--- | :--- |
+| `WRANGLER_DB_PATH` | `/data/wrangler.db` | SQLite file inside the named volume |
+| `WRANGLER_UPLOAD_DIR` | `/tmp/wrangler` | Ephemeral **Source File** store |
+| `WRANGLER_STATIC_DIR` | `/app/static` | Built frontend bundle |
+| `WRANGLER_EGRESS_GUARD` | `on` | Only the exact value `off` disables the Egress Guard; anything else keeps it on (fail closed) |
+| `WRANGLER_EGRESS_ALLOWLIST` | _(empty)_ | Comma-separated exact hostnames/IPs the backend may reach (any port, no wildcards) |
+| `WRANGLER_BIND_ADDR` | `127.0.0.1` | Host interface the compose port is published on (`docker-compose.yml` only) |
 
 ## Maintaining This Document
 
 Update this file in the same change whenever you:
 - Add, remove, or split a top-level module in `frontend/` or `backend/`
 - Add, rename, or remove an API endpoint or change the mapping pipeline stages
-- Change storage, file lifecycle, or Docker container topology
+- Change storage, file lifecycle, Docker container topology, or network exposure/egress rules
 
 Skip updates for internal refactors, UI styling tweaks, or adding new unit tests that leave boundaries unchanged. When reversing an architectural decision, supersede its ADR in [docs/adr/](./adr/) as well.
