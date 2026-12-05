@@ -111,7 +111,7 @@ export default function App() {
   );
 
   return (
-    <div className="flex h-full min-w-[960px] flex-col">
+    <div className="flex h-full flex-col">
       <HeaderShell
         activeTool={activeTool}
         onSelectTool={setActiveTool}

@@ -47,7 +47,7 @@ export function MapFieldsRail({
 }: MapFieldsRailProps) {
   return (
     <aside
-      className="flex w-72 shrink-0 flex-col border-r overflow-y-auto"
+      className="flex w-72 shrink-0 lg:w-64 xl:w-72 flex-col border-r overflow-y-auto"
       style={{
         backgroundColor: 'var(--ms-surface)',
         borderColor: 'var(--ms-border)',

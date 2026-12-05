@@ -160,6 +160,7 @@ Do:
 - Do use semantic landmarks, `aria-current="step"`, `role="group"` + `aria-pressed` segments, explicit labels, and `role="alert"` / `role="status"` live regions.
 - Do keep text at WCAG AA (≥ 4.5:1) in both themes and keep every control keyboard-reachable with a visible focus ring.
 - Do explain why a primary action is disabled.
+- Do reflow, never pan: no page-level horizontal scroll from 375px to 1920px; rails become a drawer below `lg` and wide data scrolls inside its card.
 Map: frontend/src/index.css
 Map: frontend/public/favicon.svg
 Full: .impeccable/design-full.md (read a section when you need its detail)

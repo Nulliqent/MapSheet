@@ -41,14 +41,14 @@ export function JsonTreeMapper({
   return (
     <div
       data-testid="json-tree-mapper"
-      className="rounded-md border overflow-hidden"
+      className="rounded-md border overflow-x-auto"
       style={{
         backgroundColor: 'var(--ms-surface)',
         borderColor: 'var(--ms-border)',
       }}
     >
       <div
-        className="flex items-center justify-between border-b px-3 py-2 text-[11px] font-semibold uppercase tracking-wider"
+        className="flex min-w-[40rem] items-center justify-between border-b px-3 py-2 text-[11px] font-semibold uppercase tracking-wider"
         style={{
           backgroundColor: 'var(--ms-surface-subtle)',
           borderColor: 'var(--ms-border)',
@@ -59,7 +59,7 @@ export function JsonTreeMapper({
         <span className="ms-mono normal-case font-medium">Live Row 1 Preview</span>
       </div>
 
-      <div>
+      <div className="min-w-[40rem]">
         {lines.map((line, index) => {
           const lineNumber = index + 1;
           const lineKey = getTreeLineKey(line);

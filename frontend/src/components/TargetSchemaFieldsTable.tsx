@@ -118,7 +118,7 @@ export function TargetSchemaFieldsTable({
         />
       </div>
       <div className="overflow-x-auto">
-        <table className="w-full border-collapse text-left">
+        <table className="w-full min-w-[36rem] border-collapse text-left">
           <thead>
             <tr
               className="border-b text-[11px] font-semibold uppercase tracking-wider"

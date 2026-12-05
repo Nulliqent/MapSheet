@@ -692,8 +692,16 @@
     ],
     "breakpoints": [
       {
-        "name": "min-canvas",
-        "value": "960px"
+        "name": "sm",
+        "value": "640px"
+      },
+      {
+        "name": "md",
+        "value": "768px"
+      },
+      {
+        "name": "lg",
+        "value": "1024px"
       },
       {
         "name": "xl",
@@ -766,7 +774,7 @@
   ],
   "narrative": {
     "northStar": "The Survey Sheet",
-    "overview": "**Creative North Star: \"The Survey Sheet\"**\n\nWrangler is an Operate-mode desktop workbench for turning messy vendor `.xlsx` workbooks into trusted JSON. It reads like a surveyor's field sheet: a committed deep slate-teal shell over cool paper, ruled with 1px hairlines, where every number sits on a tabular grid and every state has one unambiguous colour. The light default is the **Cartographic Survey Sheet**; the dark toggle is the **Dark-Room Data Bench**, an obsidian-graphite bench lit by sky-cyan. Both themes share identical topology, density and behaviour; only the light changes.\n\nDensity is the point. Rows run 32–36px, panels gutter at 12–16px, and type steps down to 11px tracked headers so a full worksheet and its mapping fit in one desktop viewport. Expression lives in precise details (the grid-to-arrow mark, ruled tables, tabular numerals, semantic pills) rather than in decoration. It refuses generic grey SaaS forms and opaque multi-modal mapping wizards.",
+    "overview": "**Creative North Star: \"The Survey Sheet\"**\n\nWrangler is an Operate-mode desktop workbench for turning messy vendor `.xlsx` workbooks into trusted JSON. It reads like a surveyor's field sheet: a committed deep slate-teal shell over cool paper, ruled with 1px hairlines, where every number sits on a tabular grid and every state has one unambiguous colour. The light default is the **Cartographic Survey Sheet**; the dark toggle is the **Dark-Room Data Bench**, an obsidian-graphite bench lit by sky-cyan. Both themes share identical topology, density and behaviour; only the light changes.\n\nDensity is the point. Rows run 32–36px, panels gutter at 12–16px, and type steps down to 11px tracked headers so a full worksheet and its mapping fit in one desktop viewport; narrower screens reflow without losing that density. Expression lives in precise details (the grid-to-arrow mark, ruled tables, tabular numerals, semantic pills) rather than in decoration. It refuses generic grey SaaS forms and opaque multi-modal mapping wizards.",
     "keyCharacteristics": [
       "Committed dark shell (56px) over a quiet paper or obsidian workspace.",
       "1px hairline structure everywhere; flat surfaces, no decorative depth.",

@@ -143,7 +143,7 @@ components:
 
 Wrangler is an Operate-mode desktop workbench for turning messy vendor `.xlsx` workbooks into trusted JSON. It reads like a surveyor's field sheet: a committed deep slate-teal shell over cool paper, ruled with 1px hairlines, where every number sits on a tabular grid and every state has one unambiguous colour. The light default is the **Cartographic Survey Sheet**; the dark toggle is the **Dark-Room Data Bench**, an obsidian-graphite bench lit by sky-cyan. Both themes share identical topology, density and behaviour; only the light changes.
 
-Density is the point. Rows run 32–36px, panels gutter at 12–16px, and type steps down to 11px tracked headers so a full worksheet and its mapping fit in one desktop viewport. Expression lives in precise details (the grid-to-arrow mark, ruled tables, tabular numerals, semantic pills) rather than in decoration. It refuses generic grey SaaS forms and opaque multi-modal mapping wizards.
+Density is the point. Rows run 32–36px, panels gutter at 12–16px, and type steps down to 11px tracked headers so a full worksheet and its mapping fit in one desktop viewport; narrower screens reflow without losing that density. Expression lives in precise details (the grid-to-arrow mark, ruled tables, tabular numerals, semantic pills) rather than in decoration. It refuses generic grey SaaS forms and opaque multi-modal mapping wizards.
 
 **Key Characteristics:**
 - Committed dark shell (56px) over a quiet paper or obsidian workspace.
@@ -199,9 +199,25 @@ Two complete palettes on one set of `--ms-*` custom properties in `frontend/src/
 
 ## Layout
 
-Edge-to-edge desktop workbench: a fixed 56px top shell, a 288px left context rail (saved Target Schemas in Step 1, Source Files and worksheet toggles in Step 2, Source Tables and Source Columns in Step 3), and a full-height main workspace hosting the active step's editor, table and live preview. JSON Compare drops the rail and splits the workspace into two equal editor columns.
+Edge-to-edge, desktop-first workbench: a 56px top shell, a 288px left context rail (256px at 1024–1279px) (saved Target Schemas in Step 1, Source Files and worksheet toggles in Step 2, Source Tables and Source Columns in Step 3), and a full-height main workspace hosting the active step's editor, table and live preview. JSON Compare drops the rail and splits the workspace into two equal editor columns.
 
-Rhythm is compact: 32–36px data rows, 28px controls, 4/8/12/16px spacing steps, 12–16px panel gutters. The canvas has a 960px minimum width; narrower viewports pan rather than reflow. Below 1280px the shell stepper collapses inactive steps to their number (full name kept as tooltip and accessible name).
+Rhythm is compact: 32–36px data rows, 28px controls, 4/8/12/16px spacing steps, 12–16px panel gutters.
+
+### Responsive Behavior
+
+Tailwind default breakpoints (`sm` 640, `md` 768, `lg` 1024, `xl` 1280). Desktop is the reference layout; narrower viewports reflow rather than hide capability. No viewport from 375px to 1920px scrolls the page horizontally; wide data (raw grids, mapping tables, JSON) scrolls inside its own card.
+
+| Area | `xl`+ (≥1280) | `lg` (1024–1279) | `md` (768–1023) | Below `md` (phones) |
+| :--- | :--- | :--- | :--- | :--- |
+| Shell stepper | Full step names | Active step named; others show number only (full name kept as tooltip and accessible name) | Same; wordmark hidden | Full-width second shell row; active step fills remaining width |
+| `Next Step` | Label + icon, blocker inline | Label + icon, blocker as tooltip | Same | Arrow icon only (label kept `sr-only`) |
+| Left context rail | Inline, 288px | Inline, 256px | Slide-over drawer | Slide-over drawer |
+| Step 4 panes | Side by side (7 / 5 columns), each scrolls internally | Same | Stacked, each `min(70vh, 40rem)` tall; page scrolls | Same |
+
+- **Rail drawer (`ResponsiveRail.tsx`):** below `lg`, a slim toggle bar above the workspace shows the rail name, item count and (Step 3) the active **Source Table**. Opening slides the rail in from the left over a 45% black scrim, moves focus to its first control and shows a close button beside it; scrim click, the close button or `Escape` closes it and returns focus to the toggle. The drawer is `visibility: hidden` while closed so it never takes tab focus; visibility flips instantly on open and is delayed until the 200ms slide-out ends on close. The open drawer's shadow is the one deliberate exception to the Flat Bench Rule: it is a temporary overlay, not a resting surface.
+- **Content widths:** the Step 1 editor caps at `max-w-4xl`; the Step 2 workspace caps at `96rem` so raw grids use wide monitors. Main gutters are 16px below `md`, 24px from `md`.
+- **Minimum-width content:** the Step 3 **Table Pipeline** table and **JSON-Tree** lines hold a `40rem` minimum and scroll horizontally inside their card rather than collapsing columns.
+- **Wrapping bars:** the Map Fields header bar, Output Records pane header, Step 4 summary bar and JSON Compare toolbars wrap controls onto a new line instead of overflowing.
 
 ## Elevation & Depth
 
@@ -219,7 +235,7 @@ Gently squared corners: 4px (`rounded`) on almost every control, pill and panel,
 ### Top Shell (`HeaderShell.tsx`)
 - **Structure:** the bespoke SVG grid-to-arrow mark, `Wrangler` wordmark, segmented **Tool Switcher** (`Excel → JSON` | `JSON Compare`, `aria-pressed`), the clickable 4-step stepper, the theme toggle, and the `Next Step` CTA. The stepper and Next Step are hidden while JSON Compare is active.
 - **Step pills:** active = shell-pill-active fill; completed = shell-pill fill with a check; upcoming = transparent with shell-muted text.
-- **Next Step:** a primary fill. When disabled it drops to 45% opacity and states its blocker (select a Target Schema, select a Source Table, confirm merged regions), inline at ≥1280px and via tooltip and `aria-describedby` below that.
+- **Next Step:** a primary fill. When disabled it drops to 45% opacity and states its blocker (select a Target Schema, select a Source Table, confirm merged regions), inline at ≥1280px and via tooltip and `aria-describedby` below that. On phones the shell wraps to two rows (see Responsive Behavior).
 
 ### Buttons
 - **Shape:** 4px radius, 28px high, 12px medium label, with an optional 12–14px Lucide icon.

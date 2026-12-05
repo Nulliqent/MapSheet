@@ -6,6 +6,7 @@ import { CellCleanupPopover } from './CellCleanupPopover';
 import { SourceFilesRail } from './SourceFilesRail';
 import { SourceTablePreviewPanel } from './SourceTablePreviewPanel';
 import { UploadDropzone } from './UploadDropzone';
+import { ResponsiveRail } from './ResponsiveRail';
 
 interface UploadTablesStepProps {
   selectedSchemaId?: string | null;
@@ -59,7 +60,7 @@ export function UploadTablesStep({
   };
 
   return (
-    <div className="flex flex-1 min-h-0">
+    <div className="flex flex-1 min-h-0 flex-col lg:flex-row">
       <input
         ref={fileInputRef}
         type="file"
@@ -70,6 +71,7 @@ export function UploadTablesStep({
         aria-label="Upload .xlsx Source Files"
       />
 
+      <ResponsiveRail title="Source Files" count={uploadedFiles.length}>
       <SourceFilesRail
         uploadedFiles={uploadedFiles}
         selectedTables={selectedTables}
@@ -80,9 +82,10 @@ export function UploadTablesStep({
         onToggleSheet={handleToggleSheet}
         onFocusSheet={handleFocusSheet}
       />
+      </ResponsiveRail>
 
-      <main className="flex flex-1 flex-col overflow-y-auto p-6">
-        <div className="mx-auto flex w-full max-w-6xl flex-1 flex-col space-y-4">
+      <main className="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto p-4 md:p-6">
+        <div className="mx-auto flex w-full max-w-[96rem] flex-1 flex-col space-y-4">
           {error && (
             <div
               role="alert"

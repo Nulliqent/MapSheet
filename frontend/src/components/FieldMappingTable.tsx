@@ -29,13 +29,13 @@ export function FieldMappingTable({
 }: FieldMappingTableProps) {
   return (
     <div
-      className="rounded-md border overflow-hidden"
+      className="rounded-md border overflow-x-auto"
       style={{
         backgroundColor: 'var(--ms-surface)',
         borderColor: 'var(--ms-border)',
       }}
     >
-      <table className="w-full border-collapse text-left">
+      <table className="w-full min-w-[40rem] border-collapse text-left">
         <thead>
           <tr
             className="border-b text-[11px] font-semibold uppercase tracking-wider"

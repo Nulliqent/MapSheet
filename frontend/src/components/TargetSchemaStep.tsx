@@ -7,6 +7,7 @@ import { TargetSchemaEmptyState } from './TargetSchemaEmptyState';
 import { TargetSchemaFieldsTable } from './TargetSchemaFieldsTable';
 import { TargetSchemaPreview } from './TargetSchemaPreview';
 import { TargetSchemaRail } from './TargetSchemaRail';
+import { ResponsiveRail } from './ResponsiveRail';
 
 type SchemaView = 'fields' | 'preview';
 
@@ -86,7 +87,8 @@ export function TargetSchemaStep({
   const showEmptyState = !loading && schemas.length === 0 && !editor.isDraftNew;
 
   return (
-    <div className="flex flex-1 min-h-0">
+    <div className="flex flex-1 min-h-0 flex-col lg:flex-row">
+      <ResponsiveRail title="Target Schemas" count={schemas.length}>
       <TargetSchemaRail
         schemas={schemas}
         loading={loading}
@@ -96,7 +98,8 @@ export function TargetSchemaStep({
         onDelete={editor.remove}
         onImportFile={editor.importJson}
       />
-      <main className="flex flex-1 flex-col overflow-y-auto p-6">
+      </ResponsiveRail>
+      <main className="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto p-4 md:p-6">
         {showEmptyState ? (
           <TargetSchemaEmptyState
             onNew={() => editor.startNewSchema(false)}
@@ -113,12 +116,12 @@ export function TargetSchemaStep({
                   Use dot-paths like <span className="ms-mono">product.sku</span> to produce nested JSON objects per Output Record.
                 </p>
               </div>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <SchemaViewToggle view={view} onChange={setView} />
                 <button
                   type="button"
                   onClick={() => setShowInferPanel((v) => !v)}
-                  className="flex items-center gap-1.5 rounded border px-3 py-1.5 text-xs font-medium transition-colors duration-150 cursor-pointer"
+                  className="flex items-center gap-1.5 whitespace-nowrap rounded border px-3 py-1.5 text-xs font-medium transition-colors duration-150 cursor-pointer"
                   style={{
                     borderColor: 'var(--ms-border-strong)',
                     backgroundColor: showInferPanel ? 'var(--ms-primary-soft)' : 'var(--ms-surface)',
@@ -131,7 +134,7 @@ export function TargetSchemaStep({
                 <button
                   type="button"
                   onClick={editor.exportJson}
-                  className="flex items-center gap-1.5 rounded border px-3 py-1.5 text-xs font-medium transition-colors duration-150 cursor-pointer"
+                  className="flex items-center gap-1.5 whitespace-nowrap rounded border px-3 py-1.5 text-xs font-medium transition-colors duration-150 cursor-pointer"
                   style={{
                     borderColor: 'var(--ms-border-strong)',
                     backgroundColor: 'var(--ms-surface)',
@@ -145,7 +148,7 @@ export function TargetSchemaStep({
                   type="button"
                   disabled={editor.saving}
                   onClick={editor.save}
-                  className="flex items-center gap-1.5 rounded px-3.5 py-1.5 text-xs font-semibold transition-colors duration-150 disabled:opacity-50 cursor-pointer"
+                  className="flex items-center gap-1.5 whitespace-nowrap rounded px-3.5 py-1.5 text-xs font-semibold transition-colors duration-150 disabled:opacity-50 cursor-pointer"
                   style={{ backgroundColor: 'var(--ms-primary)', color: 'var(--ms-primary-fg)' }}
                 >
                   <Save className="h-3.5 w-3.5" aria-hidden="true" />
