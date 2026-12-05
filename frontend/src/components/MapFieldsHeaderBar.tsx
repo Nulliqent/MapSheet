@@ -22,7 +22,7 @@ export function MapFieldsHeaderBar({
 
   return (
     <div
-      className="flex items-center justify-between gap-4 border-b px-4 py-2.5 shrink-0"
+      className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b px-3 py-2.5 shrink-0 md:px-4"
       style={{
         backgroundColor: 'var(--ms-surface)',
         borderColor: 'var(--ms-border)',
@@ -40,7 +40,7 @@ export function MapFieldsHeaderBar({
         </div>
       </div>
 
-      <div className="flex items-center gap-2 shrink-0">
+      <div className="flex flex-wrap items-center gap-2">
         <div
           role="group"
           aria-label="Mapping view mode"

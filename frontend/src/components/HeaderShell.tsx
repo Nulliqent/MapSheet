@@ -18,10 +18,10 @@ const TOOLS: { id: WorkspaceTool; label: string }[] = [
 ];
 
 const STEPS: { id: WorkspaceStep; label: string }[] = [
-  { id: 1, label: '1. Target Schema' },
-  { id: 2, label: '2. Upload & Tables' },
-  { id: 3, label: '3. Map Fields' },
-  { id: 4, label: '4. Preview & Export' },
+  { id: 1, label: 'Target Schema' },
+  { id: 2, label: 'Upload & Tables' },
+  { id: 3, label: 'Map Fields' },
+  { id: 4, label: 'Preview & Export' },
 ];
 
 function getActiveShellTextColor(theme: ThemeMode): string {
@@ -78,14 +78,14 @@ export function HeaderShell({
 
   return (
     <header
-      className="flex h-14 shrink-0 items-center justify-between gap-3 px-4 border-b"
+      className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-b px-3 py-2 md:h-14 md:flex-nowrap md:px-4 md:py-0"
       style={{
         backgroundColor: 'var(--ms-shell-bg)',
         borderColor: 'var(--ms-shell-border)',
         color: 'var(--ms-shell-fg)',
       }}
     >
-      <div className="flex items-center gap-3 shrink-0">
+      <div className="flex min-w-0 items-center gap-2 sm:gap-3">
         <div
           className="flex h-8 w-8 items-center justify-center rounded border"
           style={{
@@ -101,12 +101,12 @@ export function HeaderShell({
             <path d="M9.5 11.5L13.5 11.5M12 10L13.5 11.5L12 13" stroke="var(--ms-primary)" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
           </svg>
         </div>
-        <span className="text-base font-semibold tracking-tight">Wrangler</span>
+        <span className="hidden text-base font-semibold tracking-tight sm:inline md:max-lg:hidden">Wrangler</span>
 
         <div
           role="group"
           aria-label="Tool switcher"
-          className="ml-2 inline-flex items-center rounded border p-0.5"
+          className="inline-flex items-center rounded border p-0.5 sm:ml-2"
           style={{
             backgroundColor: 'var(--ms-shell-pill)',
             borderColor: 'var(--ms-shell-border)',
@@ -131,28 +131,35 @@ export function HeaderShell({
       </div>
 
       {isExcelTool && (
-        <nav aria-label="Workflow steps" className="flex items-center gap-1">
+        <nav
+          aria-label="Workflow steps"
+          className="order-last flex w-full items-center gap-1 overflow-x-auto md:order-none md:w-auto md:flex-1 md:justify-center"
+        >
           {STEPS.map((step) => {
             const isActive = step.id === activeStep;
             const isCompleted = step.id < activeStep;
+            const fullLabel = `${step.id}. ${step.label}`;
             return (
               <button
                 key={step.id}
                 type="button"
                 onClick={() => onSelectStep(step.id)}
                 aria-current={isActive ? 'step' : undefined}
-                className="flex items-center gap-1.5 rounded px-3 py-1.5 text-xs font-medium transition-colors duration-150 cursor-pointer"
+                aria-label={fullLabel}
+                title={fullLabel}
+                className={`flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded px-2.5 text-xs font-medium transition-colors duration-150 cursor-pointer xl:px-3 ${isActive ? 'max-md:flex-1 max-md:justify-center' : ''}`}
                 style={getStepButtonStyle(isActive, isCompleted, theme)}
               >
                 {isCompleted && <Check className="h-3.5 w-3.5" aria-hidden="true" />}
-                <span>{step.label}</span>
+                <span className="ms-mono">{step.id}.</span>
+                <span className={isActive ? undefined : 'hidden xl:inline'}>{step.label}</span>
               </button>
             );
           })}
         </nav>
       )}
 
-      <div className="flex items-center gap-2 shrink-0">
+      <div className="ml-auto flex shrink-0 items-center gap-2 md:ml-0">
         <button
           type="button"
           onClick={onToggleTheme}
@@ -177,13 +184,13 @@ export function HeaderShell({
             type="button"
             disabled={!canProceed}
             onClick={onNextStep}
-            className="flex items-center gap-1.5 rounded px-3 py-1.5 text-xs font-semibold transition-colors duration-150 disabled:opacity-45 cursor-pointer disabled:cursor-not-allowed"
+            className="flex h-8 items-center gap-1.5 rounded px-2.5 text-xs font-semibold transition-colors duration-150 disabled:opacity-45 cursor-pointer disabled:cursor-not-allowed sm:px-3"
             style={{
               backgroundColor: 'var(--ms-primary)',
               color: 'var(--ms-primary-fg)',
             }}
           >
-            <span>Next Step</span>
+            <span className="max-sm:sr-only">Next Step</span>
             <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
           </button>
         )}

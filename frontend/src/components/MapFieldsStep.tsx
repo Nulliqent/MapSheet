@@ -6,6 +6,7 @@ import { JsonTreeMapper } from './JsonTreeMapper';
 import { MapFieldsHeaderBar } from './MapFieldsHeaderBar';
 import { MapFieldsRail } from './MapFieldsRail';
 import { ProfileMatchBar } from './ProfileMatchBar';
+import { ResponsiveRail } from './ResponsiveRail';
 
 interface MapFieldsStepProps {
   schema: TargetSchema | null;
@@ -90,7 +91,12 @@ export function MapFieldsStep({
   const sampleRecord = state.preview?.records[0];
 
   return (
-    <div className="flex flex-1 min-h-0 overflow-hidden">
+    <div className="flex flex-1 min-h-0 flex-col overflow-hidden lg:flex-row">
+      <ResponsiveRail
+        title="Source Tables"
+        count={selectedTables.length}
+        detail={<span className="ms-mono">{state.activeTable.sheet}</span>}
+      >
       <MapFieldsRail
         selectedTables={selectedTables}
         activeTable={state.activeTable}
@@ -101,8 +107,9 @@ export function MapFieldsStep({
         missingColumnsList={state.missingColumnsList}
         onSelectTable={state.setActiveTableId}
       />
+      </ResponsiveRail>
 
-      <main className="flex flex-1 flex-col min-w-0 overflow-hidden">
+      <main className="flex min-h-0 flex-1 flex-col min-w-0 overflow-hidden">
         <MapFieldsHeaderBar
           activeTable={state.activeTable}
           schema={schema}
@@ -141,7 +148,7 @@ export function MapFieldsStep({
           </div>
         )}
 
-        <div className="flex-1 overflow-auto p-4">
+        <div className="min-h-0 flex-1 overflow-auto p-3 md:p-4">
           {state.viewMode === 'json-tree' ? (
             <JsonTreeMapper
               fields={schema.fields}

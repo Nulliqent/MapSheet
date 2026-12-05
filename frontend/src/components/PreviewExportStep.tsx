@@ -91,7 +91,7 @@ export function PreviewExportStep({
   const sectionLabel = isIgnoredView ? 'Ignored Rows table' : 'Output Records table';
 
   return (
-    <main className="flex min-h-0 flex-1 flex-col overflow-hidden">
+    <main className="flex min-h-0 flex-1 flex-col overflow-y-auto lg:overflow-hidden">
       <PreviewSummaryBar
         totalRows={state.totalRows}
         selectedTableCount={state.scopedTableCount}
@@ -122,10 +122,10 @@ export function PreviewExportStep({
         fieldErrorEntries={state.fieldErrorEntries}
       />
 
-      <div className="grid min-h-0 flex-1 grid-cols-1 lg:grid-cols-12">
+      <div className="grid flex-1 grid-cols-1 lg:min-h-0 lg:grid-cols-12">
         <section
           aria-label={sectionLabel}
-          className="flex min-h-0 flex-col border-r lg:col-span-7"
+          className="flex h-[min(70vh,40rem)] min-h-0 flex-col border-b lg:col-span-7 lg:h-auto lg:border-b-0 lg:border-r"
           style={{ borderColor: 'var(--ms-border)', backgroundColor: 'var(--ms-ground)' }}
         >
           <OutputPaneHeader

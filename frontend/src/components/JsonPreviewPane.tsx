@@ -33,7 +33,7 @@ export function JsonPreviewPane({
   return (
     <section
       aria-label="Live JSON preview"
-      className="flex min-h-0 flex-col lg:col-span-5"
+      className="flex h-[min(70vh,40rem)] min-h-0 flex-col lg:col-span-5 lg:h-auto"
       style={{ backgroundColor: 'var(--ms-surface)' }}
     >
       <div
