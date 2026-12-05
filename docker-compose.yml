@@ -2,12 +2,22 @@ services:
   wrangler:
     build: .
     ports:
-      - "8000:8000"
+      # Loopback only by default: reachable from this machine, not the LAN (ADR-0005).
+      - "${WRANGLER_BIND_ADDR:-127.0.0.1}:8000:8000"
     volumes:
       - wrangler_data:/data
     environment:
       - WRANGLER_DB_PATH=/data/wrangler.db
       - WRANGLER_UPLOAD_DIR=/tmp/wrangler
+      # Blocks all non-loopback outbound traffic; only the exact value "off" disables it.
+      - WRANGLER_EGRESS_GUARD=${WRANGLER_EGRESS_GUARD:-on}
+      # Comma-separated exact hostnames/IPs the backend may reach (no wildcards).
+      - WRANGLER_EGRESS_ALLOWLIST=${WRANGLER_EGRESS_ALLOWLIST:-}
+    # Defence in depth for the egress guard: no raw sockets or privilege escalation (ADR-0005).
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
     restart: unless-stopped
 
 volumes:
