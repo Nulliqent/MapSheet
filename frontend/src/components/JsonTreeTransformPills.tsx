@@ -93,7 +93,7 @@ export function JsonTreeTransformPills({
             default_value: e.target.value === '' ? null : e.target.value,
           }))
         }
-        placeholder="default..."
+        placeholder="Default"
         className="ms-mono h-6 w-24 rounded border px-1.5 text-[11px]"
         style={{
           backgroundColor: 'var(--ms-ground)',

@@ -1,44 +1,821 @@
 {
-  "name": "Wrangler",
-  "mode": "operate",
-  "themes": {
-    "light": {
-      "name": "Cartographic Survey Sheet",
-      "shellBg": "#0f292e",
-      "ground": "#f7f9f8",
-      "surface": "#ffffff",
-      "surfaceSubtle": "#eef3f1",
-      "border": "#dce4e1",
-      "fg": "#112224",
-      "fgMuted": "#4a6063",
-      "primary": "#0d7a6f",
-      "primaryFg": "#ffffff",
-      "success": "#0e7a4b",
-      "warning": "#b45309",
-      "danger": "#c81e1e"
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-04T13:15:28+00:00",
+  "title": "Design System: Wrangler",
+  "extensions": {
+    "colorMeta": {
+      "shell-teal": {
+        "role": "neutral",
+        "displayName": "Shell Teal",
+        "theme": "light",
+        "tonalRamp": [
+          "oklch(15% 0.016 212)",
+          "oklch(26% 0.021 212)",
+          "oklch(38% 0.026 212)",
+          "oklch(49% 0.031 212)",
+          "oklch(61% 0.031 212)",
+          "oklch(72% 0.026 212)",
+          "oklch(84% 0.021 212)",
+          "oklch(95% 0.016 212)"
+        ]
+      },
+      "shell-border": {
+        "role": "neutral",
+        "displayName": "Shell Border",
+        "theme": "light",
+        "tonalRamp": [
+          "oklch(15% 0.021 212)",
+          "oklch(26% 0.028 212)",
+          "oklch(38% 0.034 212)",
+          "oklch(49% 0.041 212)",
+          "oklch(61% 0.041 212)",
+          "oklch(72% 0.034 212)",
+          "oklch(84% 0.028 212)",
+          "oklch(95% 0.021 212)"
+        ]
+      },
+      "shell-fg": {
+        "role": "neutral",
+        "displayName": "Shell Fg",
+        "theme": "light",
+        "tonalRamp": [
+          "oklch(15% 0.003 185)",
+          "oklch(26% 0.004 185)",
+          "oklch(38% 0.005 185)",
+          "oklch(49% 0.006 185)",
+          "oklch(61% 0.006 185)",
+          "oklch(72% 0.005 185)",
+          "oklch(84% 0.004 185)",
+          "oklch(95% 0.003 185)"
+        ]
+      },
+      "shell-muted": {
+        "role": "neutral",
+        "displayName": "Shell Muted",
+        "theme": "light",
+        "tonalRamp": [
+          "oklch(15% 0.015 207)",
+          "oklch(26% 0.019 207)",
+          "oklch(38% 0.023 207)",
+          "oklch(49% 0.028 207)",
+          "oklch(61% 0.028 207)",
+          "oklch(72% 0.023 207)",
+          "oklch(84% 0.019 207)",
+          "oklch(95% 0.015 207)"
+        ]
+      },
+      "shell-pill": {
+        "role": "neutral",
+        "displayName": "Shell Pill",
+        "theme": "light",
+        "tonalRamp": [
+          "oklch(15% 0.021 212)",
+          "oklch(26% 0.028 212)",
+          "oklch(38% 0.034 212)",
+          "oklch(49% 0.040 212)",
+          "oklch(61% 0.040 212)",
+          "oklch(72% 0.034 212)",
+          "oklch(84% 0.028 212)",
+          "oklch(95% 0.021 212)"
+        ]
+      },
+      "shell-pill-active": {
+        "role": "primary",
+        "displayName": "Shell Pill Active",
+        "theme": "light",
+        "tonalRamp": [
+          "oklch(15% 0.044 184)",
+          "oklch(26% 0.057 184)",
+          "oklch(38% 0.070 184)",
+          "oklch(49% 0.083 184)",
+          "oklch(61% 0.083 184)",
+          "oklch(72% 0.070 184)",
+          "oklch(84% 0.057 184)",
+          "oklch(95% 0.044 184)"
+        ]
+      },
+      "cool-paper": {
+        "role": "neutral",
+        "displayName": "Cool Paper",
+        "theme": "light",
+        "tonalRamp": [
+          "oklch(15% 0.001 165)",
+          "oklch(26% 0.002 165)",
+          "oklch(38% 0.002 165)",
+          "oklch(49% 0.002 165)",
+          "oklch(61% 0.002 165)",
+          "oklch(72% 0.002 165)",
+          "oklch(84% 0.002 165)",
+          "oklch(95% 0.001 165)"
+        ]
+      },
+      "panel-white": {
+        "role": "neutral",
+        "displayName": "Panel White",
+        "theme": "light",
+        "tonalRamp": [
+          "oklch(15% 0.000 90)",
+          "oklch(26% 0.000 90)",
+          "oklch(38% 0.000 90)",
+          "oklch(49% 0.000 90)",
+          "oklch(61% 0.000 90)",
+          "oklch(72% 0.000 90)",
+          "oklch(84% 0.000 90)",
+          "oklch(95% 0.000 90)"
+        ]
+      },
+      "sage-mist": {
+        "role": "neutral",
+        "displayName": "Sage Mist",
+        "theme": "light",
+        "tonalRamp": [
+          "oklch(15% 0.003 170)",
+          "oklch(26% 0.004 170)",
+          "oklch(38% 0.005 170)",
+          "oklch(49% 0.005 170)",
+          "oklch(61% 0.005 170)",
+          "oklch(72% 0.005 170)",
+          "oklch(84% 0.004 170)",
+          "oklch(95% 0.003 170)"
+        ]
+      },
+      "survey-hairline": {
+        "role": "neutral",
+        "displayName": "Survey Hairline",
+        "theme": "light",
+        "tonalRamp": [
+          "oklch(15% 0.005 172)",
+          "oklch(26% 0.006 172)",
+          "oklch(38% 0.007 172)",
+          "oklch(49% 0.009 172)",
+          "oklch(61% 0.009 172)",
+          "oklch(72% 0.007 172)",
+          "oklch(84% 0.006 172)",
+          "oklch(95% 0.005 172)"
+        ]
+      },
+      "survey-hairline-strong": {
+        "role": "neutral",
+        "displayName": "Survey Hairline Strong",
+        "theme": "light",
+        "tonalRamp": [
+          "oklch(15% 0.008 171)",
+          "oklch(26% 0.010 171)",
+          "oklch(38% 0.012 171)",
+          "oklch(49% 0.015 171)",
+          "oklch(61% 0.015 171)",
+          "oklch(72% 0.012 171)",
+          "oklch(84% 0.010 171)",
+          "oklch(95% 0.008 171)"
+        ]
+      },
+      "survey-ink": {
+        "role": "neutral",
+        "displayName": "Survey Ink",
+        "theme": "light",
+        "tonalRamp": [
+          "oklch(15% 0.011 205)",
+          "oklch(26% 0.015 205)",
+          "oklch(38% 0.018 205)",
+          "oklch(49% 0.021 205)",
+          "oklch(61% 0.021 205)",
+          "oklch(72% 0.018 205)",
+          "oklch(84% 0.015 205)",
+          "oklch(95% 0.011 205)"
+        ]
+      },
+      "survey-ink-muted": {
+        "role": "neutral",
+        "displayName": "Survey Ink Muted",
+        "theme": "light",
+        "tonalRamp": [
+          "oklch(15% 0.013 207)",
+          "oklch(26% 0.017 207)",
+          "oklch(38% 0.021 207)",
+          "oklch(49% 0.025 207)",
+          "oklch(61% 0.025 207)",
+          "oklch(72% 0.021 207)",
+          "oklch(84% 0.017 207)",
+          "oklch(95% 0.013 207)"
+        ]
+      },
+      "survey-teal": {
+        "role": "primary",
+        "displayName": "Survey Teal",
+        "theme": "light",
+        "tonalRamp": [
+          "oklch(15% 0.044 184)",
+          "oklch(26% 0.057 184)",
+          "oklch(38% 0.070 184)",
+          "oklch(49% 0.083 184)",
+          "oklch(61% 0.083 184)",
+          "oklch(72% 0.070 184)",
+          "oklch(84% 0.057 184)",
+          "oklch(95% 0.044 184)"
+        ]
+      },
+      "survey-teal-deep": {
+        "role": "primary",
+        "displayName": "Survey Teal Deep",
+        "theme": "light",
+        "tonalRamp": [
+          "oklch(15% 0.038 184)",
+          "oklch(26% 0.049 184)",
+          "oklch(38% 0.060 184)",
+          "oklch(49% 0.071 184)",
+          "oklch(61% 0.071 184)",
+          "oklch(72% 0.060 184)",
+          "oklch(84% 0.049 184)",
+          "oklch(95% 0.038 184)"
+        ]
+      },
+      "survey-teal-soft": {
+        "role": "primary",
+        "displayName": "Survey Teal Soft",
+        "theme": "light",
+        "tonalRamp": [
+          "oklch(15% 0.009 184)",
+          "oklch(26% 0.012 184)",
+          "oklch(38% 0.014 184)",
+          "oklch(49% 0.017 184)",
+          "oklch(61% 0.017 184)",
+          "oklch(72% 0.014 184)",
+          "oklch(84% 0.012 184)",
+          "oklch(95% 0.009 184)"
+        ]
+      },
+      "matched-green": {
+        "role": "status",
+        "displayName": "Matched Green",
+        "theme": "light",
+        "tonalRamp": [
+          "oklch(15% 0.057 157)",
+          "oklch(26% 0.074 157)",
+          "oklch(38% 0.091 157)",
+          "oklch(49% 0.108 157)",
+          "oklch(61% 0.108 157)",
+          "oklch(72% 0.091 157)",
+          "oklch(84% 0.074 157)",
+          "oklch(95% 0.057 157)"
+        ]
+      },
+      "matched-green-soft": {
+        "role": "status",
+        "displayName": "Matched Green Soft",
+        "theme": "light",
+        "tonalRamp": [
+          "oklch(15% 0.009 166)",
+          "oklch(26% 0.012 166)",
+          "oklch(38% 0.014 166)",
+          "oklch(49% 0.017 166)",
+          "oklch(61% 0.017 166)",
+          "oklch(72% 0.014 166)",
+          "oklch(84% 0.012 166)",
+          "oklch(95% 0.009 166)"
+        ]
+      },
+      "drift-amber": {
+        "role": "status",
+        "displayName": "Drift Amber",
+        "theme": "light",
+        "tonalRamp": [
+          "oklch(15% 0.071 49)",
+          "oklch(26% 0.093 49)",
+          "oklch(38% 0.114 49)",
+          "oklch(49% 0.135 49)",
+          "oklch(61% 0.135 49)",
+          "oklch(72% 0.114 49)",
+          "oklch(84% 0.093 49)",
+          "oklch(95% 0.071 49)"
+        ]
+      },
+      "drift-amber-soft": {
+        "role": "status",
+        "displayName": "Drift Amber Soft",
+        "theme": "light",
+        "tonalRamp": [
+          "oklch(15% 0.028 96)",
+          "oklch(26% 0.037 96)",
+          "oklch(38% 0.045 96)",
+          "oklch(49% 0.054 96)",
+          "oklch(61% 0.054 96)",
+          "oklch(72% 0.045 96)",
+          "oklch(84% 0.037 96)",
+          "oklch(95% 0.028 96)"
+        ]
+      },
+      "error-red": {
+        "role": "status",
+        "displayName": "Error Red",
+        "theme": "light",
+        "tonalRamp": [
+          "oklch(15% 0.099 28)",
+          "oklch(26% 0.129 28)",
+          "oklch(38% 0.158 28)",
+          "oklch(49% 0.188 28)",
+          "oklch(61% 0.188 28)",
+          "oklch(72% 0.158 28)",
+          "oklch(84% 0.129 28)",
+          "oklch(95% 0.099 28)"
+        ]
+      },
+      "error-red-soft": {
+        "role": "status",
+        "displayName": "Error Red Soft",
+        "theme": "light",
+        "tonalRamp": [
+          "oklch(15% 0.011 18)",
+          "oklch(26% 0.015 18)",
+          "oklch(38% 0.018 18)",
+          "oklch(49% 0.021 18)",
+          "oklch(61% 0.021 18)",
+          "oklch(72% 0.018 18)",
+          "oklch(84% 0.015 18)",
+          "oklch(95% 0.011 18)"
+        ]
+      },
+      "selection-mint": {
+        "role": "neutral",
+        "displayName": "Selection Mint",
+        "theme": "light",
+        "tonalRamp": [
+          "oklch(15% 0.016 183)",
+          "oklch(26% 0.021 183)",
+          "oklch(38% 0.026 183)",
+          "oklch(49% 0.031 183)",
+          "oklch(61% 0.031 183)",
+          "oklch(72% 0.026 183)",
+          "oklch(84% 0.021 183)",
+          "oklch(95% 0.016 183)"
+        ]
+      },
+      "darkroom-shell": {
+        "role": "neutral",
+        "displayName": "Darkroom Shell",
+        "theme": "dark",
+        "tonalRamp": [
+          "oklch(15% 0.007 258)",
+          "oklch(26% 0.009 258)",
+          "oklch(38% 0.011 258)",
+          "oklch(49% 0.013 258)",
+          "oklch(61% 0.013 258)",
+          "oklch(72% 0.011 258)",
+          "oklch(84% 0.009 258)",
+          "oklch(95% 0.007 258)"
+        ]
+      },
+      "darkroom-shell-border": {
+        "role": "neutral",
+        "displayName": "Darkroom Shell Border",
+        "theme": "dark",
+        "tonalRamp": [
+          "oklch(15% 0.012 256)",
+          "oklch(26% 0.015 256)",
+          "oklch(38% 0.018 256)",
+          "oklch(49% 0.022 256)",
+          "oklch(61% 0.022 256)",
+          "oklch(72% 0.018 256)",
+          "oklch(84% 0.015 256)",
+          "oklch(95% 0.012 256)"
+        ]
+      },
+      "darkroom-shell-pill-active": {
+        "role": "primary",
+        "displayName": "Darkroom Shell Pill Active",
+        "theme": "dark",
+        "tonalRamp": [
+          "oklch(15% 0.023 243)",
+          "oklch(26% 0.029 243)",
+          "oklch(38% 0.036 243)",
+          "oklch(49% 0.043 243)",
+          "oklch(61% 0.043 243)",
+          "oklch(72% 0.036 243)",
+          "oklch(84% 0.029 243)",
+          "oklch(95% 0.023 243)"
+        ]
+      },
+      "obsidian": {
+        "role": "neutral",
+        "displayName": "Obsidian",
+        "theme": "dark",
+        "tonalRamp": [
+          "oklch(15% 0.007 258)",
+          "oklch(26% 0.009 258)",
+          "oklch(38% 0.011 258)",
+          "oklch(49% 0.013 258)",
+          "oklch(61% 0.013 258)",
+          "oklch(72% 0.011 258)",
+          "oklch(84% 0.009 258)",
+          "oklch(95% 0.007 258)"
+        ]
+      },
+      "graphite": {
+        "role": "neutral",
+        "displayName": "Graphite",
+        "theme": "dark",
+        "tonalRamp": [
+          "oklch(15% 0.008 257)",
+          "oklch(26% 0.010 257)",
+          "oklch(38% 0.012 257)",
+          "oklch(49% 0.015 257)",
+          "oklch(61% 0.015 257)",
+          "oklch(72% 0.012 257)",
+          "oklch(84% 0.010 257)",
+          "oklch(95% 0.008 257)"
+        ]
+      },
+      "graphite-raised": {
+        "role": "neutral",
+        "displayName": "Graphite Raised",
+        "theme": "dark",
+        "tonalRamp": [
+          "oklch(15% 0.009 258)",
+          "oklch(26% 0.012 258)",
+          "oklch(38% 0.015 258)",
+          "oklch(49% 0.018 258)",
+          "oklch(61% 0.018 258)",
+          "oklch(72% 0.015 258)",
+          "oklch(84% 0.012 258)",
+          "oklch(95% 0.009 258)"
+        ]
+      },
+      "darkroom-hairline": {
+        "role": "neutral",
+        "displayName": "Darkroom Hairline",
+        "theme": "dark",
+        "tonalRamp": [
+          "oklch(15% 0.010 261)",
+          "oklch(26% 0.013 261)",
+          "oklch(38% 0.016 261)",
+          "oklch(49% 0.019 261)",
+          "oklch(61% 0.019 261)",
+          "oklch(72% 0.016 261)",
+          "oklch(84% 0.013 261)",
+          "oklch(95% 0.010 261)"
+        ]
+      },
+      "darkroom-hairline-strong": {
+        "role": "neutral",
+        "displayName": "Darkroom Hairline Strong",
+        "theme": "dark",
+        "tonalRamp": [
+          "oklch(15% 0.015 260)",
+          "oklch(26% 0.019 260)",
+          "oklch(38% 0.024 260)",
+          "oklch(49% 0.028 260)",
+          "oklch(61% 0.028 260)",
+          "oklch(72% 0.024 260)",
+          "oklch(84% 0.019 260)",
+          "oklch(95% 0.015 260)"
+        ]
+      },
+      "darkroom-ink": {
+        "role": "neutral",
+        "displayName": "Darkroom Ink",
+        "theme": "dark",
+        "tonalRamp": [
+          "oklch(15% 0.005 244)",
+          "oklch(26% 0.007 244)",
+          "oklch(38% 0.009 244)",
+          "oklch(49% 0.010 244)",
+          "oklch(61% 0.010 244)",
+          "oklch(72% 0.009 244)",
+          "oklch(84% 0.007 244)",
+          "oklch(95% 0.005 244)"
+        ]
+      },
+      "darkroom-ink-muted": {
+        "role": "neutral",
+        "displayName": "Darkroom Ink Muted",
+        "theme": "dark",
+        "tonalRamp": [
+          "oklch(15% 0.011 250)",
+          "oklch(26% 0.014 250)",
+          "oklch(38% 0.017 250)",
+          "oklch(49% 0.020 250)",
+          "oklch(61% 0.020 250)",
+          "oklch(72% 0.017 250)",
+          "oklch(84% 0.014 250)",
+          "oklch(95% 0.011 250)"
+        ]
+      },
+      "sky-cyan": {
+        "role": "primary",
+        "displayName": "Sky Cyan",
+        "theme": "dark",
+        "tonalRamp": [
+          "oklch(15% 0.068 233)",
+          "oklch(26% 0.088 233)",
+          "oklch(38% 0.109 233)",
+          "oklch(49% 0.129 233)",
+          "oklch(61% 0.129 233)",
+          "oklch(72% 0.109 233)",
+          "oklch(84% 0.088 233)",
+          "oklch(95% 0.068 233)"
+        ]
+      },
+      "sky-cyan-light": {
+        "role": "primary",
+        "displayName": "Sky Cyan Light",
+        "theme": "dark",
+        "tonalRamp": [
+          "oklch(15% 0.050 230)",
+          "oklch(26% 0.064 230)",
+          "oklch(38% 0.079 230)",
+          "oklch(49% 0.094 230)",
+          "oklch(61% 0.094 230)",
+          "oklch(72% 0.079 230)",
+          "oklch(84% 0.064 230)",
+          "oklch(95% 0.050 230)"
+        ]
+      },
+      "sky-cyan-soft": {
+        "role": "primary",
+        "displayName": "Sky Cyan Soft",
+        "theme": "dark",
+        "tonalRamp": [
+          "oklch(15% 0.021 240)",
+          "oklch(26% 0.027 240)",
+          "oklch(38% 0.033 240)",
+          "oklch(49% 0.039 240)",
+          "oklch(61% 0.039 240)",
+          "oklch(72% 0.033 240)",
+          "oklch(84% 0.027 240)",
+          "oklch(95% 0.021 240)"
+        ]
+      },
+      "sky-cyan-ink": {
+        "role": "primary",
+        "displayName": "Sky Cyan Ink",
+        "theme": "dark",
+        "tonalRamp": [
+          "oklch(15% 0.022 244)",
+          "oklch(26% 0.029 244)",
+          "oklch(38% 0.036 244)",
+          "oklch(49% 0.042 244)",
+          "oklch(61% 0.042 244)",
+          "oklch(72% 0.036 244)",
+          "oklch(84% 0.029 244)",
+          "oklch(95% 0.022 244)"
+        ]
+      },
+      "darkroom-green": {
+        "role": "status",
+        "displayName": "Darkroom Green",
+        "theme": "dark",
+        "tonalRamp": [
+          "oklch(15% 0.075 163)",
+          "oklch(26% 0.098 163)",
+          "oklch(38% 0.120 163)",
+          "oklch(49% 0.142 163)",
+          "oklch(61% 0.142 163)",
+          "oklch(72% 0.120 163)",
+          "oklch(84% 0.098 163)",
+          "oklch(95% 0.075 163)"
+        ]
+      },
+      "darkroom-green-soft": {
+        "role": "status",
+        "displayName": "Darkroom Green Soft",
+        "theme": "dark",
+        "tonalRamp": [
+          "oklch(15% 0.017 174)",
+          "oklch(26% 0.022 174)",
+          "oklch(38% 0.027 174)",
+          "oklch(49% 0.032 174)",
+          "oklch(61% 0.032 174)",
+          "oklch(72% 0.027 174)",
+          "oklch(84% 0.022 174)",
+          "oklch(95% 0.017 174)"
+        ]
+      },
+      "darkroom-amber": {
+        "role": "status",
+        "displayName": "Darkroom Amber",
+        "theme": "dark",
+        "tonalRamp": [
+          "oklch(15% 0.081 84)",
+          "oklch(26% 0.105 84)",
+          "oklch(38% 0.129 84)",
+          "oklch(49% 0.152 84)",
+          "oklch(61% 0.152 84)",
+          "oklch(72% 0.129 84)",
+          "oklch(84% 0.105 84)",
+          "oklch(95% 0.081 84)"
+        ]
+      },
+      "darkroom-amber-soft": {
+        "role": "status",
+        "displayName": "Darkroom Amber Soft",
+        "theme": "dark",
+        "tonalRamp": [
+          "oklch(15% 0.019 85)",
+          "oklch(26% 0.024 85)",
+          "oklch(38% 0.030 85)",
+          "oklch(49% 0.036 85)",
+          "oklch(61% 0.036 85)",
+          "oklch(72% 0.030 85)",
+          "oklch(84% 0.024 85)",
+          "oklch(95% 0.019 85)"
+        ]
+      },
+      "darkroom-red": {
+        "role": "status",
+        "displayName": "Darkroom Red",
+        "theme": "dark",
+        "tonalRamp": [
+          "oklch(15% 0.082 22)",
+          "oklch(26% 0.106 22)",
+          "oklch(38% 0.130 22)",
+          "oklch(49% 0.154 22)",
+          "oklch(61% 0.154 22)",
+          "oklch(72% 0.130 22)",
+          "oklch(84% 0.106 22)",
+          "oklch(95% 0.082 22)"
+        ]
+      },
+      "darkroom-red-soft": {
+        "role": "status",
+        "displayName": "Darkroom Red Soft",
+        "theme": "dark",
+        "tonalRamp": [
+          "oklch(15% 0.021 14)",
+          "oklch(26% 0.028 14)",
+          "oklch(38% 0.034 14)",
+          "oklch(49% 0.041 14)",
+          "oklch(61% 0.041 14)",
+          "oklch(72% 0.034 14)",
+          "oklch(84% 0.028 14)",
+          "oklch(95% 0.021 14)"
+        ]
+      }
     },
-    "dark": {
-      "name": "Dark-Room Data Bench",
-      "shellBg": "#0a0e14",
-      "ground": "#0d1117",
-      "surface": "#161b22",
-      "surfaceSubtle": "#1c222b",
-      "border": "#262c36",
-      "fg": "#e6edf3",
-      "fgMuted": "#919ca8",
-      "primary": "#38bdf8",
-      "primaryFg": "#082032",
-      "success": "#34d399",
-      "warning": "#fbbf24",
-      "danger": "#f87171"
+    "typographyMeta": {
+      "headline": {
+        "displayName": "Headline",
+        "purpose": "Step and page headings."
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "Panel, table and rail item titles."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Primary inputs and descriptive copy."
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "Buttons, segments, field labels, helper text."
+      },
+      "table-header": {
+        "displayName": "Table Header",
+        "purpose": "Uppercase tracked column and rail section headers."
+      },
+      "data": {
+        "displayName": "Data",
+        "purpose": "Dot-paths, row numbers, cell values and JSON; tabular numerals."
+      }
+    },
+    "shadows": [
+      {
+        "name": "popover",
+        "value": "0 10px 15px -3px rgb(0 0 0 / 0.1), 0 4px 6px -4px rgb(0 0 0 / 0.1)",
+        "purpose": "Floating popovers only (cell-cleanup popover); resting surfaces are flat."
+      }
+    ],
+    "motion": [
+      {
+        "name": "state-transition",
+        "value": "150ms cubic-bezier(0.4, 0, 0.2, 1)",
+        "purpose": "Colour/opacity state changes only (transition-colors duration-150)."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "sm",
+        "value": "640px"
+      },
+      {
+        "name": "md",
+        "value": "768px"
+      },
+      {
+        "name": "lg",
+        "value": "1024px"
+      },
+      {
+        "name": "xl",
+        "value": "1280px"
+      }
+    ],
+    "themes": {
+      "attribute": "data-theme",
+      "light": "Cartographic Survey Sheet",
+      "dark": "Dark-Room Data Bench",
+      "storageKey": "wrangler-theme"
     }
   },
-  "typography": {
-    "sans": "Inter, -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif",
-    "mono": "JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, monospace",
-    "tabularNums": true
-  },
-  "motion": {
-    "transitionMs": 150
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Single primary action per toolbar (Save Profile, Download .json, Next Step).",
+      "html": "<button class=\"ds-btn-primary\"><svg width=\"12\" height=\"12\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4\"/><polyline points=\"7 10 12 15 17 10\"/><line x1=\"12\" y1=\"15\" x2=\"12\" y2=\"3\"/></svg>Download .json</button>",
+      "css": ".ds-btn-primary { display:inline-flex; align-items:center; gap:6px; height:28px; padding:0 10px; font-family: Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; font-size:12px; font-weight:600; color:var(--ms-primary-fg,#fff); background:var(--ms-primary,#0d7a6f); border:1px solid var(--ms-primary,#0d7a6f); border-radius:4px; cursor:pointer; transition:background-color 150ms; } .ds-btn-primary:hover { background:var(--ms-primary-hover,#0a635a); border-color:var(--ms-primary-hover,#0a635a); } .ds-btn-primary:disabled { opacity:.45; cursor:not-allowed; } .ds-btn-primary:focus-visible { outline: 2px solid var(--ms-focus-ring, #0d7a6f); outline-offset: 2px; }"
+    },
+    {
+      "name": "Secondary Button",
+      "kind": "button",
+      "refersTo": "button-secondary",
+      "description": "Neutral actions beside a primary (Add More Files, Copy to Clipboard, Export JSON).",
+      "html": "<button class=\"ds-btn-secondary\">Add More Files</button>",
+      "css": ".ds-btn-secondary { display:inline-flex; align-items:center; gap:6px; padding:4px 10px; font-family: Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; font-size:12px; font-weight:500; color:var(--ms-fg,#112224); background:var(--ms-surface-subtle,#eef3f1); border:1px solid var(--ms-border-strong,#c2cfca); border-radius:4px; cursor:pointer; transition:background-color 150ms, border-color 150ms; } .ds-btn-secondary:hover { background:var(--ms-surface,#fff); } .ds-btn-secondary:focus-visible { outline: 2px solid var(--ms-focus-ring, #0d7a6f); outline-offset: 2px; }"
+    },
+    {
+      "name": "Text Input",
+      "kind": "input",
+      "refersTo": "input",
+      "description": "Compact 28px well for paths, defaults and names; mono for data values.",
+      "html": "<input class=\"ds-input\" placeholder=\"Default\" aria-label=\"Default fallback for order.amount\" />",
+      "css": ".ds-input { height:28px; width:140px; padding:0 8px; font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace; font-variant-numeric: tabular-nums; font-size:12px; color:var(--ms-fg,#112224); background:var(--ms-ground,#f7f9f8); border:1px solid var(--ms-border-strong,#c2cfca); border-radius:4px; caret-color:var(--ms-primary,#0d7a6f); } .ds-input::placeholder { color:var(--ms-fg-muted,#4a6063); opacity:.75; } .ds-input:focus-visible { outline: 2px solid var(--ms-focus-ring, #0d7a6f); outline-offset: 2px; }"
+    },
+    {
+      "name": "Segmented Control",
+      "kind": "custom",
+      "refersTo": "segmented-option-active",
+      "description": "Two-to-three-way mode switch (Table Pipeline ↔ JSON-Tree, Pretty | Minified, row filters).",
+      "html": "<div class=\"ds-seg\" role=\"group\" aria-label=\"Mapper view\"><button aria-pressed=\"true\">Table Pipeline</button><button aria-pressed=\"false\">JSON-Tree</button></div>",
+      "css": ".ds-seg { display:inline-flex; padding:2px; background:var(--ms-surface-subtle,#eef3f1); border:1px solid var(--ms-border,#dce4e1); border-radius:4px; } .ds-seg button { padding:4px 10px; font-family: Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; font-size:12px; font-weight:500; color:var(--ms-fg-muted,#4a6063); background:transparent; border:0; border-radius:4px; cursor:pointer; transition:background-color 150ms, color 150ms; } .ds-seg button[aria-pressed=true] { background:var(--ms-surface,#fff); color:var(--ms-fg,#112224); } .ds-seg button:hover { color:var(--ms-fg,#112224); } .ds-seg button:focus-visible { outline: 2px solid var(--ms-focus-ring, #0d7a6f); outline-offset: 2px; }"
+    },
+    {
+      "name": "Workflow Stepper",
+      "kind": "nav",
+      "refersTo": "step-pill-active",
+      "description": "Shell stepper: completed (check), active (filled), upcoming (muted).",
+      "html": "<nav class=\"ds-steps\" aria-label=\"Workflow steps\"><button class=\"done\">✓ 1. Target Schema</button><button class=\"active\" aria-current=\"step\">2. Upload &amp; Tables</button><button>3. Map Fields</button><button>4. Preview &amp; Export</button></nav>",
+      "css": ".ds-steps { display:flex; gap:4px; padding:12px 16px; background:var(--ms-shell-bg,#0f292e); } .ds-steps button { padding:6px 12px; font-family: Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; font-size:12px; font-weight:500; white-space:nowrap; color:var(--ms-shell-muted,#9eb9bd); background:transparent; border:0; border-radius:4px; cursor:pointer; transition:background-color 150ms, color 150ms; } .ds-steps button.done { background:var(--ms-shell-pill,#183d44); color:var(--ms-shell-fg,#f1f7f6); } .ds-steps button.active { background:var(--ms-shell-pill-active,#0d7a6f); color:#fff; } .ds-steps button:hover { color:var(--ms-shell-fg,#f1f7f6); } .ds-steps button:focus-visible { outline: 2px solid var(--ms-focus-ring, #0d7a6f); outline-offset: 2px; }"
+    },
+    {
+      "name": "Status Pills",
+      "kind": "chip",
+      "refersTo": "status-pill-error",
+      "description": "Semantic pills: matched (green), drift/new (amber), error (red).",
+      "html": "<span class=\"ds-pill ok\">5 valid</span> <span class=\"ds-pill drift\">New</span> <span class=\"ds-pill err\">ERR: missing (5 rows)</span>",
+      "css": ".ds-pill { display:inline-flex; align-items:center; padding:2px 6px; font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace; font-variant-numeric: tabular-nums; font-size:11px; font-weight:600; border:1px solid transparent; border-radius:4px; } .ds-pill.ok { color:var(--ms-success,#0e7a4b); background:var(--ms-success-soft,#e6f5ee); } .ds-pill.drift { color:var(--ms-warning,#b45309); background:var(--ms-warning-soft,#fef3c7); } .ds-pill.err { color:var(--ms-danger,#c81e1e); background:var(--ms-danger-soft,#fde8e8); border-color:var(--ms-danger,#c81e1e); }"
+    },
+    {
+      "name": "Ruled Data Table",
+      "kind": "custom",
+      "description": "Signature survey-sheet table: tracked 11px headers, hairline rules, mono cells, tinted invalid rows.",
+      "html": "<table class=\"ds-table\"><thead><tr><th>Source</th><th>order.id</th><th>order.amount</th></tr></thead><tbody><tr><td>Orders Q3 #4</td><td>SO-1001</td><td>1240.5</td></tr><tr class=\"bad\"><td>Orders Q3 #5</td><td>SO-1002</td><td class=\"err\">null</td></tr></tbody></table>",
+      "css": ".ds-table { border-collapse:collapse; font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace; font-variant-numeric: tabular-nums; font-size:12px; color:var(--ms-fg,#112224); background:var(--ms-surface,#fff); border:1px solid var(--ms-border,#dce4e1); } .ds-table th { font-family: Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; font-size:11px; font-weight:600; letter-spacing:.05em; text-transform:uppercase; text-align:left; color:var(--ms-fg-muted,#4a6063); background:var(--ms-surface-subtle,#eef3f1); } .ds-table th, .ds-table td { height:32px; padding:0 12px; border:1px solid var(--ms-border,#dce4e1); } .ds-table tr.bad td { background:var(--ms-danger-soft,#fde8e8); } .ds-table td.err { color:var(--ms-danger,#c81e1e); font-weight:500; } .ds-table tbody tr:hover td { background:var(--ms-primary-soft,#e3f4f1); }"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Survey Sheet",
+    "overview": "**Creative North Star: \"The Survey Sheet\"**\n\nWrangler is an Operate-mode desktop workbench for turning messy vendor `.xlsx` workbooks into trusted JSON. It reads like a surveyor's field sheet: a committed deep slate-teal shell over cool paper, ruled with 1px hairlines, where every number sits on a tabular grid and every state has one unambiguous colour. The light default is the **Cartographic Survey Sheet**; the dark toggle is the **Dark-Room Data Bench**, an obsidian-graphite bench lit by sky-cyan. Both themes share identical topology, density and behaviour; only the light changes.\n\nDensity is the point. Rows run 32–36px, panels gutter at 12–16px, and type steps down to 11px tracked headers so a full worksheet and its mapping fit in one desktop viewport; narrower screens reflow without losing that density. Expression lives in precise details (the grid-to-arrow mark, ruled tables, tabular numerals, semantic pills) rather than in decoration. It refuses generic grey SaaS forms and opaque multi-modal mapping wizards.",
+    "keyCharacteristics": [
+      "Committed dark shell (56px) over a quiet paper or obsidian workspace.",
+      "1px hairline structure everywhere; flat surfaces, no decorative depth.",
+      "Monospace with tabular numerals for data only: dot-paths, row numbers, cell values, JSON.",
+      "Strict semantic states: green matched/valid, amber new/missing/unconfirmed, red coercion/required errors.",
+      "150ms colour-only state transitions; nothing animates for show."
+    ],
+    "rules": [
+      {
+        "name": "The One Meaning Rule",
+        "body": "Green, amber and red mean matched, needs-confirmation and error, everywhere and in both themes. Never use a status hue for decoration or branding.",
+        "section": "colors"
+      },
+      {
+        "name": "The Hairline Rule",
+        "body": "Structure is drawn with `--ms-border` at 1px. Bare `border` / `divide-*` utilities resolve to it in the base layer, never to `currentColor`; any coloured rule is set explicitly and must carry a state.",
+        "section": "colors"
+      },
+      {
+        "name": "The Data-Only Mono Rule",
+        "body": "`.ms-mono` is reserved for values a user reads as data. Never use monospace as a \"technical\" costume on labels or prose.",
+        "section": "typography"
+      },
+      {
+        "name": "The Flat Bench Rule",
+        "body": "Surfaces never lift at rest or on hover. A shadow means \"this floats above the grid\", and only popovers float.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "Do take every colour from an `--ms-*` token so both themes stay in lockstep.",
+      "Do keep transitions to colour/opacity at 150ms (`transition-colors duration-150`).",
+      "Do use semantic landmarks, `aria-current=\"step\"`, `role=\"group\"` + `aria-pressed` segments, explicit labels, and `role=\"alert\"` / `role=\"status\"` live regions.",
+      "Do keep text at WCAG AA (≥ 4.5:1) in both themes and keep every control keyboard-reachable with a visible focus ring.",
+      "Do explain why a primary action is disabled."
+    ],
+    "donts": [
+      "Don't use bare `border` / `divide-*` expecting a colour from text; the base layer pins it to the hairline token, and anything else must be explicit.",
+      "Don't add shadows to resting surfaces or animate layout for show.",
+      "Don't use green, amber or red outside their status meanings.",
+      "Don't set data in the UI sans or labels in monospace."
+    ]
   }
 }

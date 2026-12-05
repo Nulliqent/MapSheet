@@ -50,7 +50,7 @@ export function JsonEditorPaneToolbar({
         borderColor: 'var(--ms-border)',
       }}
     >
-      <div className="flex flex-wrap items-center gap-2 min-w-0">
+      <div className="flex min-w-[220px] flex-1 items-center gap-2">
         <span
           className="ms-mono inline-flex h-5 w-5 shrink-0 items-center justify-center rounded text-[11px] font-semibold"
           style={{
@@ -62,14 +62,14 @@ export function JsonEditorPaneToolbar({
         </span>
         <label
           htmlFor={textareaId}
-          className="text-xs font-semibold"
+          className="shrink-0 whitespace-nowrap text-xs font-semibold"
           style={{ color: 'var(--ms-fg)' }}
         >
           {title}
         </label>
         {filename && (
           <span
-            className="ms-mono max-w-[140px] truncate rounded border px-1.5 py-0.5 text-[10px]"
+            className="ms-mono min-w-0 max-w-[140px] truncate rounded border px-1.5 py-0.5 text-[10px]"
             style={{
               borderColor: 'var(--ms-border-strong)',
               backgroundColor: 'var(--ms-surface)',
@@ -81,7 +81,7 @@ export function JsonEditorPaneToolbar({
           </span>
         )}
         <span
-          className="ms-mono rounded px-1.5 py-0.5 text-[10px] font-medium"
+          className="ms-mono shrink-0 whitespace-nowrap rounded px-1.5 py-0.5 text-[10px] font-medium"
           style={{
             backgroundColor: error
               ? 'var(--ms-danger-soft)'
@@ -99,7 +99,7 @@ export function JsonEditorPaneToolbar({
         </span>
       </div>
 
-      <div className="flex flex-wrap items-center gap-1">
+      <div className="flex shrink-0 flex-wrap items-center gap-1">
         <button
           type="button"
           onClick={onBrowseFile}

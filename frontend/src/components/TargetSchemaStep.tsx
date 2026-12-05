@@ -1,11 +1,50 @@
+import { useState } from 'react';
 import { AlertCircle, Braces, CheckCircle2, Download, Save } from 'lucide-react';
 import type { TargetSchema } from '../types/domain';
 import { useTargetSchemaEditor } from '../hooks/useTargetSchemaEditor';
 import { SampleJsonInferPanel } from './SampleJsonInferPanel';
 import { TargetSchemaEmptyState } from './TargetSchemaEmptyState';
 import { TargetSchemaFieldsTable } from './TargetSchemaFieldsTable';
+import { TargetSchemaPreview } from './TargetSchemaPreview';
 import { TargetSchemaRail } from './TargetSchemaRail';
 import { ResponsiveRail } from './ResponsiveRail';
+
+type SchemaView = 'fields' | 'preview';
+
+const SCHEMA_VIEWS: { id: SchemaView; label: string }[] = [
+  { id: 'fields', label: 'Fields' },
+  { id: 'preview', label: 'Preview' },
+];
+
+function SchemaViewToggle({ view, onChange }: { view: SchemaView; onChange: (view: SchemaView) => void }) {
+  return (
+    <div
+      role="group"
+      aria-label="Schema view"
+      className="inline-flex items-center rounded border p-0.5"
+      style={{ borderColor: 'var(--ms-border)', backgroundColor: 'var(--ms-surface-subtle)' }}
+    >
+      {SCHEMA_VIEWS.map(({ id, label }) => {
+        const active = view === id;
+        return (
+          <button
+            key={id}
+            type="button"
+            aria-pressed={active}
+            onClick={() => onChange(id)}
+            className="rounded px-2.5 py-1 text-xs font-medium transition-colors duration-150 cursor-pointer"
+            style={{
+              backgroundColor: active ? 'var(--ms-surface)' : 'transparent',
+              color: active ? 'var(--ms-fg)' : 'var(--ms-fg-muted)',
+            }}
+          >
+            {label}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
 
 interface TargetSchemaStepProps {
   schemas: TargetSchema[];
@@ -44,6 +83,7 @@ export function TargetSchemaStep({
 }: TargetSchemaStepProps) {
   const editor = useTargetSchemaEditor({ schemas, selectedSchemaId, onSelectSchema, onSchemasChanged });
   const { showInferPanel, setShowInferPanel } = editor;
+  const [view, setView] = useState<SchemaView>('fields');
   const showEmptyState = !loading && schemas.length === 0 && !editor.isDraftNew;
 
   return (
@@ -76,11 +116,12 @@ export function TargetSchemaStep({
                   Use dot-paths like <span className="ms-mono">product.sku</span> to produce nested JSON objects per Output Record.
                 </p>
               </div>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <SchemaViewToggle view={view} onChange={setView} />
                 <button
                   type="button"
                   onClick={() => setShowInferPanel((v) => !v)}
-                  className="flex items-center gap-1.5 rounded border px-3 py-1.5 text-xs font-medium transition-colors duration-150 cursor-pointer"
+                  className="flex items-center gap-1.5 whitespace-nowrap rounded border px-3 py-1.5 text-xs font-medium transition-colors duration-150 cursor-pointer"
                   style={{
                     borderColor: 'var(--ms-border-strong)',
                     backgroundColor: showInferPanel ? 'var(--ms-primary-soft)' : 'var(--ms-surface)',
@@ -93,7 +134,7 @@ export function TargetSchemaStep({
                 <button
                   type="button"
                   onClick={editor.exportJson}
-                  className="flex items-center gap-1.5 rounded border px-3 py-1.5 text-xs font-medium transition-colors duration-150 cursor-pointer"
+                  className="flex items-center gap-1.5 whitespace-nowrap rounded border px-3 py-1.5 text-xs font-medium transition-colors duration-150 cursor-pointer"
                   style={{
                     borderColor: 'var(--ms-border-strong)',
                     backgroundColor: 'var(--ms-surface)',
@@ -107,7 +148,7 @@ export function TargetSchemaStep({
                   type="button"
                   disabled={editor.saving}
                   onClick={editor.save}
-                  className="flex items-center gap-1.5 rounded px-3.5 py-1.5 text-xs font-semibold transition-colors duration-150 disabled:opacity-50 cursor-pointer"
+                  className="flex items-center gap-1.5 whitespace-nowrap rounded px-3.5 py-1.5 text-xs font-semibold transition-colors duration-150 disabled:opacity-50 cursor-pointer"
                   style={{ backgroundColor: 'var(--ms-primary)', color: 'var(--ms-primary-fg)' }}
                 >
                   <Save className="h-3.5 w-3.5" aria-hidden="true" />
@@ -126,14 +167,18 @@ export function TargetSchemaStep({
                 onInfer={editor.infer}
               />
             )}
-            <TargetSchemaFieldsTable
-              name={editor.name}
-              fields={editor.fields}
-              onNameChange={editor.setName}
-              onFieldChange={editor.changeField}
-              onRemoveField={editor.removeField}
-              onAddField={editor.addField}
-            />
+            {view === 'fields' ? (
+              <TargetSchemaFieldsTable
+                name={editor.name}
+                fields={editor.fields}
+                onNameChange={editor.setName}
+                onFieldChange={editor.changeField}
+                onRemoveField={editor.removeField}
+                onAddField={editor.addField}
+              />
+            ) : (
+              <TargetSchemaPreview name={editor.name} fields={editor.fields} />
+            )}
           </div>
         )}
       </main>

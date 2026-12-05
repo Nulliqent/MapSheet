@@ -59,7 +59,7 @@ export function JsonTreeMapper({
         <span className="ms-mono normal-case font-medium">Live Row 1 Preview</span>
       </div>
 
-      <div className="min-w-[40rem] divide-y" style={{ borderColor: 'transparent' }}>
+      <div className="min-w-[40rem]">
         {lines.map((line, index) => {
           const lineNumber = index + 1;
           const lineKey = getTreeLineKey(line);

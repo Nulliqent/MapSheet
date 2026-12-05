@@ -8,7 +8,8 @@ interface HeaderShellProps {
   onSelectStep: (step: WorkspaceStep) => void;
   theme: ThemeMode;
   onToggleTheme: () => void;
-  canProceed: boolean;
+  /** Why Next Step is disabled; null when the user may advance. */
+  nextStepBlocker: string | null;
   onNextStep: () => void;
 }
 
@@ -70,7 +71,7 @@ export function HeaderShell({
   onSelectStep,
   theme,
   onToggleTheme,
-  canProceed,
+  nextStepBlocker,
   onNextStep,
 }: HeaderShellProps) {
   const isExcelTool = activeTool === 'excel-to-json';
@@ -138,21 +139,24 @@ export function HeaderShell({
           {STEPS.map((step) => {
             const isActive = step.id === activeStep;
             const isCompleted = step.id < activeStep;
-            const fullLabel = `${step.id}. ${step.label}`;
             return (
               <button
                 key={step.id}
                 type="button"
                 onClick={() => onSelectStep(step.id)}
                 aria-current={isActive ? 'step' : undefined}
-                aria-label={fullLabel}
-                title={fullLabel}
+                title={`${step.id}. ${step.label}`}
                 className={`flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded px-2.5 text-xs font-medium transition-colors duration-150 cursor-pointer xl:px-3 ${isActive ? 'max-md:flex-1 max-md:justify-center' : ''}`}
                 style={getStepButtonStyle(isActive, isCompleted, theme)}
               >
                 {isCompleted && <Check className="h-3.5 w-3.5" aria-hidden="true" />}
-                <span className="ms-mono">{step.id}.</span>
-                <span className={isActive ? undefined : 'hidden xl:inline'}>{step.label}</span>
+                <span>
+                  {step.id}.
+                  <span className={isActive ? undefined : 'sr-only xl:not-sr-only'}>
+                    {' '}
+                    {step.label}
+                  </span>
+                </span>
               </button>
             );
           })}
@@ -179,10 +183,22 @@ export function HeaderShell({
           )}
         </button>
 
+        {isExcelTool && activeStep < 4 && nextStepBlocker && (
+          <span
+            id="next-step-blocker"
+            className="hidden xl:inline text-[11px]"
+            style={{ color: 'var(--ms-shell-muted)' }}
+          >
+            {nextStepBlocker}
+          </span>
+        )}
+
         {isExcelTool && activeStep < 4 && (
           <button
             type="button"
-            disabled={!canProceed}
+            disabled={Boolean(nextStepBlocker)}
+            title={nextStepBlocker ?? undefined}
+            aria-describedby={nextStepBlocker ? 'next-step-blocker' : undefined}
             onClick={onNextStep}
             className="flex h-8 items-center gap-1.5 rounded px-2.5 text-xs font-semibold transition-colors duration-150 disabled:opacity-45 cursor-pointer disabled:cursor-not-allowed sm:px-3"
             style={{

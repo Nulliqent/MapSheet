@@ -90,7 +90,7 @@ export function TargetSchemaRail(props: TargetSchemaRailProps) {
 
   return (
     <aside
-      className="flex w-64 shrink-0 flex-col border-r p-3"
+      className="flex w-72 shrink-0 lg:w-64 xl:w-72 flex-col border-r p-3"
       style={{ backgroundColor: 'var(--ms-surface)', borderColor: 'var(--ms-border)' }}
     >
       <div className="mb-3 flex items-center justify-between">

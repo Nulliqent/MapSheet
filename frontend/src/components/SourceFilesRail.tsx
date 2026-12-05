@@ -109,7 +109,7 @@ export function SourceFilesRail({
                 </button>
               </div>
 
-              <ul className="divide-y" style={{ borderColor: 'var(--ms-border)' }}>
+              <ul className="divide-y divide-[var(--ms-border)]">
                 {file.sheets.map((sheet) => {
                   const id = makeTableId(file.upload_id, sheet.name);
                   const selectedEntry = selectedTables.find((t) => t.id === id);
@@ -161,11 +161,16 @@ export function SourceFilesRail({
                             </span>
                           )}
                           <span
-                            className="ms-mono text-[11px]"
+                            className="ms-mono whitespace-nowrap text-[11px]"
                             style={{ color: 'var(--ms-fg-muted)' }}
+                            title={
+                              selectedEntry
+                                ? `Header row ${selectedEntry.header_row} · ${sheet.row_count} sheet rows`
+                                : `${sheet.row_count} sheet rows`
+                            }
                           >
-                            {selectedEntry ? `R${selectedEntry.header_row} · ` : ''}
-                            {sheet.row_count}r
+                            {selectedEntry ? `hdr ${selectedEntry.header_row} · ` : ''}
+                            {sheet.row_count} {sheet.row_count === 1 ? 'row' : 'rows'}
                           </span>
                         </span>
                       </button>

@@ -21,8 +21,16 @@ import type { CompareTarget } from './types/jsonCompare';
 const THEME_STORAGE_KEY = 'wrangler-theme';
 
 function getInitialTheme(): ThemeMode {
-  const stored = localStorage.getItem(THEME_STORAGE_KEY);
-  return stored === 'dark' ? 'dark' : 'light';
+  let stored: string | null = null;
+  try {
+    stored = localStorage.getItem(THEME_STORAGE_KEY);
+  } catch {
+    // Storage blocked (private mode / policy): fall back to the light default.
+  }
+  const theme: ThemeMode = stored === 'dark' ? 'dark' : 'light';
+  // Apply before first paint so dark-theme users never see a light flash.
+  document.documentElement.setAttribute('data-theme', theme);
+  return theme;
 }
 
 function hasUnconfirmedTableMerges(selectedTables: SelectedSourceTable[]): boolean {
@@ -31,16 +39,17 @@ function hasUnconfirmedTableMerges(selectedTables: SelectedSourceTable[]): boole
   );
 }
 
-function canProceedFromStep(
+function getNextStepBlocker(
   activeStep: WorkspaceStep,
   selectedSchemaId: string | null,
   selectedTables: SelectedSourceTable[],
-): boolean {
-  if (activeStep === 1) return Boolean(selectedSchemaId);
+): string | null {
+  if (activeStep === 1 && !selectedSchemaId) return 'Select or create a Target Schema';
   if (activeStep === 2) {
-    return selectedTables.length > 0 && !hasUnconfirmedTableMerges(selectedTables);
+    if (selectedTables.length === 0) return 'Select at least one Source Table';
+    if (hasUnconfirmedTableMerges(selectedTables)) return 'Confirm merged regions to continue';
   }
-  return true;
+  return null;
 }
 
 function resolveCompareTarget(
@@ -69,7 +78,11 @@ export default function App() {
 
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme);
-    localStorage.setItem(THEME_STORAGE_KEY, theme);
+    try {
+      localStorage.setItem(THEME_STORAGE_KEY, theme);
+    } catch {
+      // Preference simply won't persist when storage is unavailable.
+    }
   }, [theme]);
 
   const handleToggleTheme = () => {
@@ -91,7 +104,7 @@ export default function App() {
     setActiveTool('json-compare');
   };
 
-  const canProceed = canProceedFromStep(
+  const nextStepBlocker = getNextStepBlocker(
     activeStep,
     schemaState.selectedSchemaId,
     selectedTables,
@@ -106,7 +119,7 @@ export default function App() {
         onSelectStep={setActiveStep}
         theme={theme}
         onToggleTheme={handleToggleTheme}
-        canProceed={canProceed}
+        nextStepBlocker={nextStepBlocker}
         onNextStep={() => setActiveStep((s) => (s < 4 ? ((s + 1) as WorkspaceStep) : s))}
       />
 
